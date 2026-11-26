@@ -4,279 +4,304 @@
 #include <random>
 #include <algorithm>
 #include <vector>
-#include <exception>
 #include <stdexcept>
 
 
-namespace QED {
+/**
+ * @brief Improved Active Neural Network
+ *
+ * The improved version of the badly-written ActiveNeuralNetwork.hpp project, meant to do things more efficiently.
+ *
+ * Timestep: min(shortest connection, shortest inter-signal time)
+ */
+namespace QED::IANN {
+	// Defining the timestamp type.
+	typedef float timestamp;
+
+	// Forward declarations.
+	struct Signal;
+	class Neuron;
+	class Axon;
+	class SignalManager;
+	class NeuralNetwork;
+
 	/**
-	 * @brief Improved Active Neural Network
-	 * 
-	 * The improved version of the badly-written ActiveNeuralNetwork.hpp project, meant to do things more efficiently.
-	 *
-	 * Timestep: min(shortest connection, shortest inter-signal time)
+	 * @brief A signal sent through an Axon from one Neuron to another.
 	 */
-	namespace IANN {
-		// Defining the timestamp type.
-		typedef float timestamp;
+	struct Signal {
+		timestamp ArrivalTimestamp;
+		float Weight;
+		Axon* Sender;
+		unsigned AxonIndex;
+	};
 
-		// Forward declarations.
-		class Neuron;
-		class Axon;
-		class NeuralNetwork;
+	/**
+	 * @brief The various types of neurons: Input, Hidden, and Output.
+	 */
+	enum NeuronType { InputNeuron, HiddenNeuron, OutputNeuron };
 
-		/**
-		 * @brief A signal sent through an Axon from one Neuron to another.
-		 */
-		struct Signal {
-			timestamp ArrivalTimestamp;
-			float Weight;
-			Axon* Sender;
-			unsigned AxonIndex;
-		};
-
-		/**
-		 * @brief The various types of neurons: Input, Hidden, and Output.
-		 */
-		enum NeuronType { InputNeuron, HiddenNeuron, OutputNeuron };
-
-		/**
-		 * @brief The terminal of an Axon.
-		 * 
-		 * Singular: Telodendron;
-		 * Plural:   Telodendria.
-		 * 
-		 * Points to the target neuron to send signals to.
-		 */
-		class Telodendron {
-			Neuron* Target;
-			Axon* Sender;
-			float Weight;
-		public:
-			Telodendron(Neuron*& tgt, Axon* snd, float wgt) : Target(tgt), Sender(snd), Weight(wgt) { }
-
-			/**
-			 * @brief Creates a copy of the Telodendron.
-			 *
-			 * @param nn The Neural Network that the Telodendron is a part of.
-			 * @param ax The Axon that is the parent of the Telodendron.
-			 * @return The new Telodendron that was created from the Telodendron.
-			 */
-			Telodendron Copy(NeuralNetwork*& nn, Axon*& ax);
-
-			/**
-			 * @brief Sends a Signal to the Neuron that the Telodendron connects to.
-			 *
-			 * @param s The Signal being sent.
-			 * @param at The timestamp at which the signal should've arrived at.
-			 * @param ct The current timestamp.
-			 * @return The Signal being sent.
-			 */
-			Signal* SendSignal(Signal s, timestamp at, timestamp ct);
-
-			/**
-			 * @brief Checks if the Telodendron is connecting to a specific target Neuron.
-			 *
-			 * @param tgt The Neuron to connect to.
-			 * @return If there's already a connection between the two Neurons, then true, otherwise false.
-			 */
-			bool HasConnection(Neuron* tgt) {
-				if (tgt == Target) return true;
-				return false;
-			}
-		};
+	/**
+	 * @brief The terminal of an Axon.
+	 *
+	 * Singular: Telodendron;
+	 * Plural:   Telodendria.
+	 *
+	 * Points to the target neuron to send signals to.
+	 */
+	class Telodendron {
+		Neuron* Target;
+		Axon* Sender;
+		float Weight;
+	public:
+		Telodendron(Neuron*& tgt, Axon* snd, float wgt) : Target(tgt), Sender(snd), Weight(wgt) { }
 
 		/**
-		 * @brief The tail of a Neuron that sends Signals.
+		 * @brief Creates a copy of the Telodendron.
+		 *
+		 * @param nn The Neural Network that the Telodendron is a part of.
+		 * @param ax The Axon that is the parent of the Telodendron.
+		 * @return The new Telodendron that was created from the Telodendron.
 		 */
-		class Axon {
-			std::vector<Telodendron> Telodendria;
-			unsigned MyelinSheath;                // Dictates the signal time as inversely proportional to the Myelin Sheath.
-			float Weight;                         // The Weight of the signal being sent. Telodendria further modify this number.
-			std::vector<Signal> Signals;
-			Neuron* Sender;
-		public:
-			Axon(std::vector<Telodendron>& tda, float wgt, Neuron* sender) : Telodendria(tda), MyelinSheath(3), Weight(wgt), Sender(sender) { }
-			Axon(Neuron* sender) : MyelinSheath(3), Weight(1), Sender(sender) { }
-
-			/**
-			 * @brief Sends a Signal down the Axon.
-			 *
-			 * @param at The timestamp at which the Signal was sent.
-			 * @param ct The current timestamp.
-			 * @return The Signal being sent.
-			 */
-			Signal* SendSignal(timestamp at, timestamp ct) {
-				Signals.emplace_back(ct - at, Weight, this, (unsigned) Signals.size());
-				return &Signals[Signals.size()-1];
-			}
-
-			/**
-			 * @brief Connect the Axon to a Neuron.
-			 *
-			 * @param tgt The target Neuron to connect to.
-			 */
-			void Connect(Neuron* tgt) {
-				Telodendria.emplace_back(tgt, this, 1);
-			}
-
-			/**
-			 * @brief Check if there's already a connection between two Neurons before trying to establish a new one.
-			 *
-			 * @param tgt The Neuron that the Axon's parent is trying to connect to.
-			 * @return If there's already a connection between the two Neurons, then true, otherwise false.
-			 */
-			bool HasConnection(Neuron* tgt) {
-				for (Telodendron& tdn : Telodendria) if (tdn.HasConnection(tgt)) return true;
-				return false;
-			}
-		};
+		Telodendron Copy(NeuralNetwork*& nn, Axon*& ax);
 
 		/**
-		 * @brief A Neuron, the basis of a Neural Network.
+		 * @brief Sends a Signal to the Neuron that the Telodendron connects to.
+		 *
+		 * @param s The Signal being sent.
+		 * @param at The timestamp at which the signal should've arrived at.
+		 * @param ct The current timestamp.
+		 * @return The Signal being sent.
 		 */
-		class Neuron {
-			float LeakRate;                       // The rate at which the Excitation decreases at with respect to time.
-			float ExcitationThreshold;            // Dictates the minimum Excitation required for this Neuron to send a signal. Surpassing the Excitation Threshold fires a Signal, and prevents the Neuron from firing another Signal until the Signal Interval time has passed. Firing a Signal does not inherently decrease Excitation.
-			float Excitation;                     // The current Excitation level of the Neuron. Firing a Signal does not inherently decrease Excitation.
-			float LastChange;                     // The last update to the Neuron's excitation. Stored as an absolute timestamp relative to the beginning of the Neural Network's runtime.
-			float SignalInterval;                 // The required interval between firing Signals.
-			float LastSignal;                     // The last signal received by the neuron. Stored as an absolute timestamp relative to the beginning of the Neural Network's runtime.
-			Axon AxonComponent;
-		public:
-			unsigned _INDEX;                      // The Index of the Neuron within the std::vector of the Neural Network it's a part of.
-			NeuronType Type;
+		Signal* SendSignal(Signal s, timestamp at, timestamp ct);
 
-			Neuron(unsigned index, NeuronType type) : LeakRate(0.1), ExcitationThreshold(1), Excitation(0), LastChange(0), SignalInterval(1), LastSignal(1e9), _INDEX(index), Type(type), AxonComponent(this) { }
-
-			/**
-			 * @brief Makes the Neuron receive a Signal.
-			 *
-			 * @param s The Signal being received.
-			 * @param at The timestamp at which the Signal was received.
-			 * @param ct The current timestamp.
-			 * @return The Signal emitted to the Axon to keep track of.
-			 */
-			Signal* RecieveSignal(Signal& s, timestamp at, timestamp ct) {
-				Excitation += s.Weight;
-				Excitation -= (at - LastChange) * LeakRate;
-				LastChange = at;
-				if (at - LastSignal >= SignalInterval) {
-					LastSignal = at;
-					return AxonComponent.SendSignal(at, ct);
-				}
-				return nullptr;
-			}
-
-			/**
-			 * @brief Updates the last change of the Neuron.
-			 *
-			 * @param ct The current timestamp.
-			 */
-			void UpdateLastChange(float ct) {
-				// Check if another Signal can be sent before the timestep ends.
-				if (LastSignal + SignalInterval <= ct && Excitation - (LastSignal + SignalInterval - LastChange) * LeakRate >= ExcitationThreshold) {
-					LastSignal += SignalInterval;
-					AxonComponent.SendSignal(LastSignal, ct);
-				}
-				Excitation -= (ct - LastChange) * LeakRate;
-				LastChange = ct;
-			}
-
-			/**
-			 * @brief Connects one Neuron to another by adding another Telodendron to the Axon.
-			 *
-			 * @param tgt The target Neuron to connect to.
-			 */
-			void Connect(Neuron* tgt) {
-				AxonComponent.Connect(tgt);
-			}
-
-			/**
-			 * @brief Check if there's already a connection between two Neurons before trying to establish a new one.
-			 *
-			 * @param tgt The Neuron trying to connect to this Neuron.
-			 * @return If there's already a connection between the two Neurons, then true, otherwise false.
-			 */
-			bool HasConnection(Neuron* tgt) {
-				return AxonComponent.HasConnection(tgt);
-			}
-		};
-
-		class NeuralNetwork {
-			float TimeSinceBeginning;             // A timestamp relative to the beginning of the execution of the Neural Network.
-		public:
-			std::vector<Neuron*> Input;
-			std::vector<Neuron*> Hidden;
-			std::vector<Neuron*> Output;
-
-			/**
-			 * @param inputs The number of inputs, as an unsigned integer.
-			 * @param hidden The number of hidden Neurons, as an unsigned integer.
-			 * @param outputs The number of outputs, as an unsigned integer.
-			 * @param gen The Mersenne Twister 19937 Pseudo-Random Number Generator used to randomise the inter-Neuronal connections and weights of the Neural Network.
-			 */
-			NeuralNetwork(unsigned inputs, unsigned hidden, unsigned outputs, std::mt19937& gen) : TimeSinceBeginning(0.0f) {
-				// Generating Neurons.
-				for (unsigned i = 0; i < inputs; ++i) Input.push_back(new Neuron(i, InputNeuron));
-				for (unsigned i = 0; i < hidden; ++i) Hidden.push_back(new Neuron(i, HiddenNeuron));
-				for (unsigned i = 0; i < outputs; ++i) Output.push_back(new Neuron(i, OutputNeuron));
-
-				// Random distributions.
-				std::uniform_int_distribution<unsigned> iDist(0, inputs);
-				std::uniform_int_distribution<unsigned> hDist(0, hidden);
-				std::uniform_int_distribution<unsigned> oDist(0, outputs);
-
-				// Baseline Input-Hidden connections.
-				for (unsigned i = 0; i < inputs; ++i) {
-					Neuron* tgt = Hidden[hDist(gen)];
-					Input[i]->Connect(tgt);
-				}
-				// Additional Input-Hidden connections.
-				for (unsigned i = 0; i < inputs; ++i) {
-					Neuron* snd = Input[iDist(gen)];
-					Neuron* tgt = Hidden[hDist(gen)];
-					if (!snd->HasConnection(tgt)) snd->Connect(tgt);
-					else --i;
-				}
-
-				// Baseline Hidden-Hidden connections.
-				for (unsigned i = 0; i < 3*hidden; ++i) {
-					Neuron* snd = Hidden[i/3];
-					Neuron* tgt = Hidden[hDist(gen)];
-					if (!snd->HasConnection(tgt) && !tgt->HasConnection(snd)) snd->Connect(tgt);
-					else --i;
-				}
-				// Additional Hidden-Hidden connections.
-				for (unsigned i = 0; i < 2*hidden; ++i) {
-					Neuron* snd = Hidden[hDist(gen)];
-					Neuron* tgt = Hidden[hDist(gen)];
-					if (!snd->HasConnection(tgt) && !tgt->HasConnection(snd)) snd->Connect(tgt);
-					else --i;
-				}
-
-				// Baseline Hidden-Output connections.
-				for (unsigned i = 0; i < 2*outputs; ++i) {
-					Neuron* snd = Input[hDist(gen)];
-					Neuron* tgt = Output[i/2];
-					if (!snd->HasConnection(tgt)) snd->Connect(tgt);
-					else --i;
-				}
-			}
-		};
-
-		inline Telodendron Telodendron::Copy(NeuralNetwork*& nn, Axon*& ax) {
-			if (Target->Type == InputNeuron)  return Telodendron(nn->Input[Target->_INDEX],  ax, Weight);
-			if (Target->Type == HiddenNeuron) return Telodendron(nn->Hidden[Target->_INDEX], ax, Weight);
-			if (Target->Type == OutputNeuron) return Telodendron(nn->Output[Target->_INDEX], ax, Weight);
-
-			// If this section is reached, it means that the previous if statements all failed, and therefore the target Neuron has no type.
-			throw new std::logic_error("\n\nTelodendria Target Neuron has no type. Must be either InputNeuron, HiddenNeuron, or OutputNeuron.\n");
+		/**
+		 * @brief Checks if the Telodendron is connecting to a specific target Neuron.
+		 *
+		 * @param tgt The Neuron to connect to.
+		 * @return If there's already a connection between the two Neurons, then true, otherwise false.
+		 */
+		bool HasConnection(Neuron* tgt) {
+			if (tgt == Target) return true;
+			return false;
 		}
-		inline Signal* Telodendron::SendSignal(Signal s, timestamp at, timestamp ct) {
-			s.Weight *= Weight;
-			return Target->RecieveSignal(s, at, ct);
+	};
+
+	/**
+	 * @brief The tail of a Neuron that sends Signals.
+	 */
+	class Axon {
+		std::vector<Telodendron> Telodendria;
+		unsigned MyelinSheath;                // Dictates the signal time as inversely proportional to the Myelin Sheath.
+		float Weight;                         // The Weight of the signal being sent. Telodendria further modify this number.
+		std::vector<Signal> Signals;
+		Neuron* Sender;
+	public:
+		Axon(std::vector<Telodendron>& tda, float wgt, Neuron* sender) : Telodendria(tda), MyelinSheath(3), Weight(wgt), Sender(sender) { }
+		Axon(Neuron* sender) : MyelinSheath(3), Weight(1), Sender(sender) { }
+
+		/**
+		 * @brief Sends a Signal down the Axon.
+		 *
+		 * @param at The timestamp at which the Signal was sent.
+		 * @param ct The current timestamp.
+		 * @return The Signal being sent.
+		 */
+		Signal* SendSignal(timestamp at, timestamp ct) {
+			Signals.emplace_back(ct - at, Weight, this, (unsigned) Signals.size());
+			return &Signals[Signals.size()-1];
 		}
+
+		/**
+		 * @brief Connect the Axon to a Neuron.
+		 *
+		 * @param tgt The target Neuron to connect to.
+		 */
+		void Connect(Neuron* tgt) {
+			Telodendria.emplace_back(tgt, this, 1);
+		}
+
+		/**
+		 * @brief Check if there's already a connection between two Neurons before trying to establish a new one.
+		 *
+		 * @param tgt The Neuron that the Axon's parent is trying to connect to.
+		 * @return If there's already a connection between the two Neurons, then true, otherwise false.
+		 */
+		bool HasConnection(Neuron* tgt) {
+			for (Telodendron& tdn : Telodendria) if (tdn.HasConnection(tgt)) return true;
+			return false;
+		}
+	};
+
+	/**
+	 * @brief A Neuron, the basis of a Neural Network.
+	 */
+	class Neuron {
+		float LeakRate;                       // The rate at which the Excitation decreases at with respect to time.
+		float ExcitationThreshold;            // Dictates the minimum Excitation required for this Neuron to send a signal. Surpassing the Excitation Threshold fires a Signal, and prevents the Neuron from firing another Signal until the Signal Interval time has passed. Firing a Signal does not inherently decrease Excitation.
+		float Excitation;                     // The current Excitation level of the Neuron. Firing a Signal does not inherently decrease Excitation.
+		timestamp LastChange;                 // The last update to the Neuron's excitation. Stored as an absolute timestamp relative to the beginning of the Neural Network's runtime.
+		float SignalInterval;                 // The required interval between firing Signals.
+		timestamp LastSignal;                 // The last signal received by the neuron. Stored as an absolute timestamp relative to the beginning of the Neural Network's runtime.
+		Axon AxonComponent;
+	public:
+		unsigned INDEX;                       // The Index of the Neuron within the std::vector of the Neural Network it's a part of.
+		NeuronType Type;
+
+		Neuron(unsigned index, NeuronType type) : LeakRate(0.1), ExcitationThreshold(1), Excitation(0), LastChange(0), SignalInterval(1), LastSignal(-1e9), INDEX(index), Type(type), AxonComponent(this) { }
+
+		/**
+		 * @brief Makes the Neuron receive a Signal.
+		 *
+		 * @param s The Signal being received.
+		 * @param at The timestamp at which the Signal was received.
+		 * @param ct The current timestamp.
+		 * @return The Signal emitted to the Axon to keep track of.
+		 */
+		Signal* ReceiveSignal(Signal& s, timestamp at, timestamp ct) {
+			Excitation = CalculateLeak(at) + s.Weight;
+			LastChange = at;
+			if (at - LastSignal >= SignalInterval) {
+				LastSignal = at;
+				return AxonComponent.SendSignal(at, ct);
+			}
+			return nullptr;
+		}
+
+		/**
+		 * @brief Updates the last change of the Neuron.
+		 *
+		 * @param ct The current timestamp.
+		 */
+		void UpdateLastChange(timestamp ct) {
+			// Check if another Signal can be sent before the timestep ends.
+			if (LastSignal + SignalInterval <= ct && CalculateLeak(LastSignal + SignalInterval) >= ExcitationThreshold) {
+				LastSignal += SignalInterval;
+				AxonComponent.SendSignal(LastSignal, ct);
+			}
+			Excitation = CalculateLeak(ct);
+			LastChange = ct;
+		}
+
+		/**
+		 * @brief Connects one Neuron to another by adding another Telodendron to the Axon.
+		 *
+		 * @param tgt The target Neuron to connect to.
+		 */
+		void Connect(Neuron* tgt) {
+			AxonComponent.Connect(tgt);
+		}
+
+		/**
+		 * @brief Check if there's already a connection between two Neurons before trying to establish a new one.
+		 *
+		 * @param tgt The Neuron trying to connect to this Neuron.
+		 * @return If there's already a connection between the two Neurons, then true, otherwise false.
+		 */
+		bool HasConnection(Neuron* tgt) {
+			return AxonComponent.HasConnection(tgt);
+		}
+
+		/**
+		 * @brief Calculates the post-leak excitation of a Neuron for a given target timestamp.
+		 *
+		 * @param tgt The timestamp representing the point in time that you're calculating for.
+		 * @return The new excitation value after the leaking.
+		 */
+		[[nodiscard]] float CalculateLeak(timestamp tgt) const {
+			if (tgt < LastChange) throw std::logic_error("Attempting to calculate the excitation of a Neuron at a timestamp prior to its last excitation change is not permitted.");
+			if (tgt == LastChange || Excitation == 0) return Excitation;
+			if (Excitation > 0) return Excitation - (tgt - LastChange) * LeakRate;
+			return Excitation + (tgt - LastChange) * LeakRate;
+		}
+	};
+
+	class SignalManager {
+		// TODO: MAKE THIS WORK
+	};
+
+	class NeuralNetwork {
+		float TimeSinceBeginning;             // A timestamp relative to the beginning of the execution of the Neural Network.
+		float TimestepDuration;
+	public:
+		std::vector<Neuron*> Input;
+		std::vector<Neuron*> Hidden;
+		std::vector<Neuron*> Output;
+
+		/**
+		 * @param inputs The number of inputs, as an unsigned integer.
+		 * @param hidden The number of hidden Neurons, as an unsigned integer.
+		 * @param outputs The number of outputs, as an unsigned integer.
+		 * @param gen The Mersenne Twister 19937 Pseudo-Random Number Generator used to randomise the inter-Neuronal connections and weights of the Neural Network.
+		 */
+		NeuralNetwork(unsigned inputs, unsigned hidden, unsigned outputs, std::mt19937& gen) : TimeSinceBeginning(0.0f) {
+			// Generating Neurons.
+			for (unsigned i = 0; i < inputs; ++i) Input.push_back(new Neuron(i, InputNeuron));
+			for (unsigned i = 0; i < hidden; ++i) Hidden.push_back(new Neuron(i, HiddenNeuron));
+			for (unsigned i = 0; i < outputs; ++i) Output.push_back(new Neuron(i, OutputNeuron));
+
+			// Random distributions.
+			std::uniform_int_distribution<unsigned> iDist(0, inputs - 1);
+			std::uniform_int_distribution<unsigned> hDist(0, hidden - 1);
+			//std::uniform_int_distribution<unsigned> oDist(0, outputs - 1);
+
+			// Baseline Input-Hidden connections.
+			for (unsigned i = 0; i < inputs; ++i) {
+				Neuron* tgt = Hidden[hDist(gen)];
+				Input[i]->Connect(tgt);
+			}
+			// Additional Input-Hidden connections.
+			for (unsigned i = 0; i < inputs; ++i) {
+				Neuron* snd = Input[iDist(gen)];
+				Neuron* tgt = Hidden[hDist(gen)];
+				if (!snd->HasConnection(tgt)) snd->Connect(tgt);
+				else --i;
+			}
+
+			// Baseline Hidden-Hidden connections.
+			for (unsigned i = 0; i < 3*hidden; ++i) {
+				Neuron* snd = Hidden[i/3];
+				Neuron* tgt = Hidden[hDist(gen)];
+				if (!snd->HasConnection(tgt) && !tgt->HasConnection(snd)) snd->Connect(tgt);
+				else --i;
+			}
+			// Additional Hidden-Hidden connections.
+			for (unsigned i = 0; i < 2*hidden; ++i) {
+				Neuron* snd = Hidden[hDist(gen)];
+				Neuron* tgt = Hidden[hDist(gen)];
+				if (!snd->HasConnection(tgt) && !tgt->HasConnection(snd)) snd->Connect(tgt);
+				else --i;
+			}
+
+			// Baseline Hidden-Output connections.
+			for (unsigned i = 0; i < 2*outputs; ++i) {
+				Neuron* snd = Hidden[hDist(gen)];
+				Neuron* tgt = Output[i/2];
+				if (!snd->HasConnection(tgt)) snd->Connect(tgt);
+				else --i;
+			}
+		}
+
+		/**
+		 * @brief Calculates one timestep of the Neural Network.
+		 *
+		 * @return The duration of the timestep, in arbitrary time units.
+		 */
+		float Step() {
+			return std::min();
+		}
+	};
+
+	inline Telodendron Telodendron::Copy(NeuralNetwork*& nn, Axon*& ax) {
+		if (Target->Type == InputNeuron)  return {nn->Input[Target->INDEX],  ax, Weight};
+		if (Target->Type == HiddenNeuron) return {nn->Hidden[Target->INDEX], ax, Weight};
+		if (Target->Type == OutputNeuron) return {nn->Output[Target->INDEX], ax, Weight};
+
+		// If this section is reached, it means that the previous if statements all failed, and therefore the target Neuron has no type.
+		throw std::logic_error("\n\nTelodendria Target Neuron has no type. Must be either InputNeuron, HiddenNeuron, or OutputNeuron.\n");
+	}
+	inline Signal* Telodendron::SendSignal(Signal s, timestamp at, timestamp ct) {
+		s.Weight *= Weight;
+		return Target->ReceiveSignal(s, at, ct);
 	}
 }
 
