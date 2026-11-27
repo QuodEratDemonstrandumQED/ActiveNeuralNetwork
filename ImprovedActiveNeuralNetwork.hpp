@@ -6,6 +6,8 @@
 #include <vector>
 #include <stdexcept>
 
+#include "ImprovedActiveNeuralNetwork.hpp"
+
 
 /**
  * @brief Improved Active Neural Network
@@ -33,6 +35,8 @@ namespace QED::IANN {
 		float Weight;
 		Axon* Sender;
 		unsigned AxonIndex;
+		unsigned SMIndex;
+		Signal(timestamp arr, float wgt, Axon* snd, unsigned axi, SignalManager*& SM, bool out);
 	};
 
 	/**
@@ -72,7 +76,7 @@ namespace QED::IANN {
 		 * @param ct The current timestamp.
 		 * @return The Signal being sent.
 		 */
-		Signal* SendSignal(Signal s, timestamp at, timestamp ct);
+		void SendSignal(Signal s, timestamp at, timestamp ct);
 
 		/**
 		 * @brief Checks if the Telodendron is connecting to a specific target Neuron.
@@ -94,8 +98,8 @@ namespace QED::IANN {
 		unsigned MyelinSheath;                // Dictates the signal time as inversely proportional to the Myelin Sheath.
 		float Weight;                         // The Weight of the signal being sent. Telodendria further modify this number.
 		std::vector<Signal> Signals;
-		Neuron* Sender;
 	public:
+		Neuron* Sender;
 		Axon(std::vector<Telodendron>& tda, float wgt, Neuron* sender) : Telodendria(tda), MyelinSheath(3), Weight(wgt), Sender(sender) { }
 		Axon(Neuron* sender) : MyelinSheath(3), Weight(1), Sender(sender) { }
 
@@ -106,10 +110,7 @@ namespace QED::IANN {
 		 * @param ct The current timestamp.
 		 * @return The Signal being sent.
 		 */
-		Signal* SendSignal(timestamp at, timestamp ct) {
-			Signals.emplace_back(ct - at, Weight, this, (unsigned) Signals.size());
-			return &Signals[Signals.size()-1];
-		}
+		void SendSignal(timestamp at, timestamp ct, bool out);
 
 		/**
 		 * @brief Connect the Axon to a Neuron.
@@ -144,10 +145,11 @@ namespace QED::IANN {
 		timestamp LastSignal;                 // The last signal received by the neuron. Stored as an absolute timestamp relative to the beginning of the Neural Network's runtime.
 		Axon AxonComponent;
 	public:
+		SignalManager* SM;
 		unsigned INDEX;                       // The Index of the Neuron within the std::vector of the Neural Network it's a part of.
 		NeuronType Type;
 
-		Neuron(unsigned index, NeuronType type) : LeakRate(0.1), ExcitationThreshold(1), Excitation(0), LastChange(0), SignalInterval(1), LastSignal(-1e9), INDEX(index), Type(type), AxonComponent(this) { }
+		Neuron(unsigned index, NeuronType type, SignalManager* sm) : LeakRate(0.1), ExcitationThreshold(1), Excitation(0), LastChange(0), SignalInterval(1), LastSignal(-1e9), INDEX(index), Type(type), AxonComponent(this), SM(sm) { }
 
 		/**
 		 * @brief Makes the Neuron receive a Signal.
@@ -157,14 +159,13 @@ namespace QED::IANN {
 		 * @param ct The current timestamp.
 		 * @return The Signal emitted to the Axon to keep track of.
 		 */
-		Signal* ReceiveSignal(Signal& s, timestamp at, timestamp ct) {
+		void ReceiveSignal(Signal& s, timestamp at, timestamp ct) {
 			Excitation = CalculateLeak(at) + s.Weight;
 			LastChange = at;
 			if (at - LastSignal >= SignalInterval) {
 				LastSignal = at;
-				return AxonComponent.SendSignal(at, ct);
+				AxonComponent.SendSignal(at, ct, Type == OutputNeuron);
 			}
-			return nullptr;
 		}
 
 		/**
@@ -176,7 +177,7 @@ namespace QED::IANN {
 			// Check if another Signal can be sent before the timestep ends.
 			if (LastSignal + SignalInterval <= ct && CalculateLeak(LastSignal + SignalInterval) >= ExcitationThreshold) {
 				LastSignal += SignalInterval;
-				AxonComponent.SendSignal(LastSignal, ct);
+				AxonComponent.SendSignal(LastSignal, ct, Type == OutputNeuron);
 			}
 			Excitation = CalculateLeak(ct);
 			LastChange = ct;
@@ -215,14 +216,33 @@ namespace QED::IANN {
 		}
 	};
 
+	/**
+	 * @brief A central Signal Manager that manages most Signal-related activity, such as checking when they arrive.
+	 */
 	class SignalManager {
 		// TODO: MAKE THIS WORK
+		std::vector<Signal*> Signals;
+	public:
+		std::vector<std::vector<Signal*>> Outgoing;
+	private:
+		NeuralNetwork* NN;
+	public:
+		SignalManager(NeuralNetwork* nn);
+		SignalManager() {
+			NN = nullptr;
+		}
+		unsigned push_back(Signal* snl, bool out, unsigned idx) {
+			if (out) { Outgoing[idx].push_back(snl); return 0u; }
+			Signals.push_back(snl);
+			return Signals.size() - 1u;
+		}
 	};
 
 	class NeuralNetwork {
 		float TimeSinceBeginning;             // A timestamp relative to the beginning of the execution of the Neural Network.
 		float TimestepDuration;
 	public:
+		SignalManager SM;
 		std::vector<Neuron*> Input;
 		std::vector<Neuron*> Hidden;
 		std::vector<Neuron*> Output;
@@ -235,9 +255,11 @@ namespace QED::IANN {
 		 */
 		NeuralNetwork(unsigned inputs, unsigned hidden, unsigned outputs, std::mt19937& gen) : TimeSinceBeginning(0.0f) {
 			// Generating Neurons.
-			for (unsigned i = 0; i < inputs; ++i) Input.push_back(new Neuron(i, InputNeuron));
-			for (unsigned i = 0; i < hidden; ++i) Hidden.push_back(new Neuron(i, HiddenNeuron));
-			for (unsigned i = 0; i < outputs; ++i) Output.push_back(new Neuron(i, OutputNeuron));
+			for (unsigned i = 0; i < inputs; ++i) Input.push_back(new Neuron(i, InputNeuron, &SM));
+			for (unsigned i = 0; i < hidden; ++i) Hidden.push_back(new Neuron(i, HiddenNeuron, &SM));
+			for (unsigned i = 0; i < outputs; ++i) Output.push_back(new Neuron(i, OutputNeuron, &SM));
+
+			SM = {this};
 
 			// Random distributions.
 			std::uniform_int_distribution<unsigned> iDist(0, inputs - 1);
@@ -279,6 +301,8 @@ namespace QED::IANN {
 				if (!snd->HasConnection(tgt)) snd->Connect(tgt);
 				else --i;
 			}
+
+			TimestepDuration = 1.0f;
 		}
 
 		/**
@@ -287,9 +311,13 @@ namespace QED::IANN {
 		 * @return The duration of the timestep, in arbitrary time units.
 		 */
 		float Step() {
-			return std::min();
+			return TimestepDuration;
 		}
 	};
+
+	inline Signal::Signal(timestamp arr, float wgt, Axon* snd, unsigned axi, SignalManager*& SM, bool out) : ArrivalTimestamp(arr), Weight(wgt), Sender(snd), AxonIndex(axi) {
+		SMIndex = SM->push_back(this, out, snd->Sender->INDEX);
+	}
 
 	inline Telodendron Telodendron::Copy(NeuralNetwork*& nn, Axon*& ax) {
 		if (Target->Type == InputNeuron)  return {nn->Input[Target->INDEX],  ax, Weight};
@@ -299,9 +327,18 @@ namespace QED::IANN {
 		// If this section is reached, it means that the previous if statements all failed, and therefore the target Neuron has no type.
 		throw std::logic_error("\n\nTelodendria Target Neuron has no type. Must be either InputNeuron, HiddenNeuron, or OutputNeuron.\n");
 	}
-	inline Signal* Telodendron::SendSignal(Signal s, timestamp at, timestamp ct) {
+	inline void Telodendron::SendSignal(Signal s, timestamp at, timestamp ct) {
 		s.Weight *= Weight;
-		return Target->ReceiveSignal(s, at, ct);
+		Target->ReceiveSignal(s, at, ct);
+	}
+
+	inline void Axon::SendSignal(timestamp at, timestamp ct, bool out) {
+		if (!out) Signals.emplace_back(ct - at, Weight, this, (unsigned) Signals.size(), Sender->SM, false);
+		Signal(ct - at, Weight, this, (unsigned) Signals.size(), Sender->SM, true);
+	}
+
+	inline SignalManager::SignalManager(NeuralNetwork* nn) : NN(nn) {
+		for (int i = 0; i < nn->Output.size(); ++i) Outgoing.emplace_back();
 	}
 }
 
