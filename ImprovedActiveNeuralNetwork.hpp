@@ -35,7 +35,6 @@ namespace QED::IANN {
 		float Weight;
 		Axon* Sender;
 		unsigned AxonIndex;
-		unsigned SMIndex;
 		Signal(timestamp arr, float wgt, Axon* snd, unsigned axi, SignalManager*& SM, bool out);
 	};
 
@@ -97,7 +96,7 @@ namespace QED::IANN {
 		std::vector<Telodendron> Telodendria;
 		unsigned MyelinSheath;                // Dictates the signal time as inversely proportional to the Myelin Sheath.
 		float Weight;                         // The Weight of the signal being sent. Telodendria further modify this number.
-		std::vector<Signal> Signals;
+		std::vector<Signal*> Signals;
 	public:
 		Neuron* Sender;
 		Axon(std::vector<Telodendron>& tda, float wgt, Neuron* sender) : Telodendria(tda), MyelinSheath(3), Weight(wgt), Sender(sender) { }
@@ -111,6 +110,19 @@ namespace QED::IANN {
 		 * @return The Signal being sent.
 		 */
 		void SendSignal(timestamp at, timestamp ct, bool out);
+
+		/**
+		 * @brief Feeds a signal down the Axon and through the Telodendria.
+		 *
+		 * @param idx The index of the Signal being fed through within the Axon's Signals std::vector.
+		 * @param ct The current timestamp.
+		 */
+		void FeedSignal(unsigned idx, timestamp ct) {
+			for (Telodendron t : Telodendria) t.SendSignal(*Signals[idx], Signals[idx]->ArrivalTimestamp, ct);
+			delete Signals[idx];
+			Signals.erase(Signals.begin() + idx);
+			for (unsigned i = idx; i < Signals.size(); ++i) Signals[i]->AxonIndex--;
+		}
 
 		/**
 		 * @brief Connect the Axon to a Neuron.
@@ -220,26 +232,54 @@ namespace QED::IANN {
 	 * @brief A central Signal Manager that manages most Signal-related activity, such as checking when they arrive.
 	 */
 	class SignalManager {
-		// TODO: MAKE THIS WORK
 		std::vector<Signal*> Signals;
 	public:
 		std::vector<std::vector<Signal*>> Outgoing;
 	private:
 		NeuralNetwork* NN;
 	public:
+		/**
+		 * @param nn The Neural Network that the Signal Manager resides within.
+		 */
 		SignalManager(NeuralNetwork* nn);
 		SignalManager() {
 			NN = nullptr;
 		}
-		unsigned push_back(Signal* snl, bool out, unsigned idx) {
-			if (out) { Outgoing[idx].push_back(snl); return 0u; }
+
+		/**
+		 * @brief Adds a Signal to the std::vector of Signals.
+		 *
+		 * @param snl The Signal being appended.
+		 * @param out Whether the signal is outgoing (true) or if it stays within the Neural Network (false).
+		 * @param idx The index of the Neuron within its layer, in the event that the Signal is outgoing.
+		 * @return The index of the Signal within the Signal Manager's std::vector. 0 if it's the first Signal or if it's an outgoing Signal.
+		 */
+		void push_back(Signal* snl, bool out, unsigned idx) {
+			if (out) { Outgoing[idx].push_back(snl); return; }
 			Signals.push_back(snl);
-			return Signals.size() - 1u;
+		}
+
+		/**
+		 * @brief Performs an update step.
+		 *
+		 * @param ct The current timestamp.
+		 */
+		void Update(timestamp ct) {
+			std::sort(Signals.begin(), Signals.end(), [](Signal* a, Signal* b) {
+				return a->ArrivalTimestamp > b->ArrivalTimestamp;
+			});
+
+			for (int i = Signals.size() - 1; i >= 0; --i)
+				if (Signals[i]->ArrivalTimestamp < ct) {
+					Signals[i]->Sender->FeedSignal(Signals[i]->AxonIndex, ct);
+					Signals.erase(Signals.begin() + i);
+				} else
+					break;
 		}
 	};
 
 	class NeuralNetwork {
-		float TimeSinceBeginning;             // A timestamp relative to the beginning of the execution of the Neural Network.
+		timestamp TimeSinceBeginning;             // A timestamp relative to the beginning of the execution of the Neural Network.
 		float TimestepDuration;
 	public:
 		SignalManager SM;
@@ -311,12 +351,17 @@ namespace QED::IANN {
 		 * @return The duration of the timestep, in arbitrary time units.
 		 */
 		float Step() {
+			TimeSinceBeginning += TimestepDuration;
+			SM.Update(TimeSinceBeginning);
+			for (Neuron* n : Input) n->UpdateLastChange(TimeSinceBeginning);
+			for (Neuron* n : Hidden) n->UpdateLastChange(TimeSinceBeginning);
+			for (Neuron* n : Output) n->UpdateLastChange(TimeSinceBeginning);
 			return TimestepDuration;
 		}
 	};
 
 	inline Signal::Signal(timestamp arr, float wgt, Axon* snd, unsigned axi, SignalManager*& SM, bool out) : ArrivalTimestamp(arr), Weight(wgt), Sender(snd), AxonIndex(axi) {
-		SMIndex = SM->push_back(this, out, snd->Sender->INDEX);
+		SM->push_back(this, out, snd->Sender->INDEX);
 	}
 
 	inline Telodendron Telodendron::Copy(NeuralNetwork*& nn, Axon*& ax) {
@@ -333,8 +378,8 @@ namespace QED::IANN {
 	}
 
 	inline void Axon::SendSignal(timestamp at, timestamp ct, bool out) {
-		if (!out) Signals.emplace_back(ct - at, Weight, this, (unsigned) Signals.size(), Sender->SM, false);
-		Signal(ct - at, Weight, this, (unsigned) Signals.size(), Sender->SM, true);
+		if (!out) Signals.push_back(new Signal(at + 10.0f / MyelinSheath, Weight, this, (unsigned) Signals.size(), Sender->SM, false));
+		new Signal(at + 10.0f / MyelinSheath, Weight, this, (unsigned) Signals.size(), Sender->SM, true);
 	}
 
 	inline SignalManager::SignalManager(NeuralNetwork* nn) : NN(nn) {
