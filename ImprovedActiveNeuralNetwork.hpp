@@ -3,6 +3,7 @@
 
 #include <random>
 #include <algorithm>
+#include <iostream>
 #include <vector>
 #include <stdexcept>
 
@@ -161,7 +162,7 @@ namespace QED::IANN {
 		unsigned INDEX;                       // The Index of the Neuron within the std::vector of the Neural Network it's a part of.
 		NeuronType Type;
 
-		Neuron(unsigned index, NeuronType type, SignalManager* sm) : LeakRate(0.1), ExcitationThreshold(1), Excitation(0), LastChange(0), SignalInterval(1), LastSignal(-1e9), INDEX(index), Type(type), AxonComponent(this), SM(sm) { }
+		Neuron(unsigned index, NeuronType type, SignalManager* sm) : LeakRate(0.1), ExcitationThreshold(1), Excitation(0), LastChange(0), SignalInterval(1), LastSignal(0), INDEX(index), Type(type), AxonComponent(this), SM(sm) { }
 
 		/**
 		 * @brief Makes the Neuron receive a Signal.
@@ -221,7 +222,7 @@ namespace QED::IANN {
 		 * @return The new excitation value after the leaking.
 		 */
 		[[nodiscard]] float CalculateLeak(timestamp tgt) const {
-			if (tgt < LastChange) throw std::logic_error("Attempting to calculate the excitation of a Neuron at a timestamp prior to its last excitation change is not permitted.");
+			if (tgt < LastChange) throw std::logic_error(std::format("Attempting to calculate the excitation of a Neuron at a timestamp prior to its last excitation change is not permitted. {0} < {1}", tgt, LastChange));
 			if (tgt == LastChange || Excitation == 0) return Excitation;
 			if (Excitation > 0) return Excitation - (tgt - LastChange) * LeakRate;
 			return Excitation + (tgt - LastChange) * LeakRate;
