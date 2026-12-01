@@ -6,6 +6,7 @@
 #include <iostream>
 #include <vector>
 #include <stdexcept>
+#include <format>
 
 
 /**
@@ -53,8 +54,8 @@ namespace QED::IANN {
 	class Telodendron {
 		Neuron* Target;
 		Axon* Sender;
-		float Weight;
 	public:
+		float Weight;
 		Telodendron(Neuron*& tgt, Axon* snd, float wgt) : Target(tgt), Sender(snd), Weight(wgt) { }
 
 		/**
@@ -142,6 +143,11 @@ namespace QED::IANN {
 			for (Telodendron& tdn : Telodendria) if (tdn.HasConnection(tgt)) return true;
 			return false;
 		}
+
+		void SeverConnection(Neuron* tgt) {
+			for (int i = 0; i < Telodendria.size(); ++i) if (Telodendria[i].HasConnection(tgt)) { Telodendria.erase(Telodendria.begin() + i); return; }
+			throw std::logic_error("Attempting to sever a connection between two unconnected neurons is not permitted.");
+		}
 	};
 
 	/**
@@ -211,6 +217,10 @@ namespace QED::IANN {
 		 */
 		bool HasConnection(Neuron* tgt) {
 			return AxonComponent.HasConnection(tgt);
+		}
+
+		void SeverConnection(Neuron* tgt) {
+			AxonComponent.SeverConnection(tgt);
 		}
 
 		/**
@@ -386,11 +396,51 @@ namespace QED::IANN {
 					n->AxonComponent.MyelinSheath = (unsigned) std::abs(std::trunc(an + n->AxonComponent.MyelinSheath) + std::copysign(1.0f, an + n->AxonComponent.MyelinSheath) * (dist_01(gen) < std::fmod(std::abs(an + n->AxonComponent.MyelinSheath), 1)));
 				}
 			}
-			if (wgt > 0) {}
-			if (lrt > 0) {}
-			if (ext > 0) {}
-			if (sni > 0) {}
-			if (con > 0) {}
+			if (wgt > 0) {
+				std::uniform_real_distribution<float> dist(-wgt, wgt);
+				for (Neuron*& n : Input) {
+					n->AxonComponent.Weight += dist(gen);
+					for (Telodendron& t : n->AxonComponent.Telodendria) {
+						t.Weight += dist(gen)/2.0f;
+					}
+				}
+				for (Neuron*& n : Hidden) {
+					n->AxonComponent.Weight += dist(gen);
+					for (Telodendron& t : n->AxonComponent.Telodendria) {
+						t.Weight += dist(gen)/2.0f;
+					}
+				}
+				for (Neuron*& n : Output) {
+					n->AxonComponent.Weight += dist(gen);
+				}
+			}
+			if (lrt > 0) {
+				std::uniform_real_distribution<float> dist(-lrt, lrt);
+				for (Neuron*& n : Input)  n->LeakRate += dist(gen);
+				for (Neuron*& n : Hidden) n->LeakRate += dist(gen);
+				for (Neuron*& n : Output) n->LeakRate += dist(gen);
+			}
+			if (ext > 0) {
+				std::uniform_real_distribution<float> dist(-ext, ext);
+				for (Neuron*& n : Input)  n->ExcitationThreshold += dist(gen);
+				for (Neuron*& n : Hidden) n->ExcitationThreshold += dist(gen);
+				for (Neuron*& n : Output) n->ExcitationThreshold += dist(gen);
+			}
+			if (sni > 0) {
+				std::uniform_real_distribution<float> dist(-sni, sni);
+				for (Neuron*& n : Input)  n->SignalInterval += dist(gen);
+				for (Neuron*& n : Hidden) n->SignalInterval += dist(gen);
+				for (Neuron*& n : Output) n->SignalInterval += dist(gen);
+			}
+			if (con > 0) {
+				std::uniform_int_distribution<unsigned> hDist(0, Hidden.size() - 1);
+				for (Neuron*& n : Hidden) {
+					if (dist_01(gen) >= con) continue;
+					Neuron* t = Hidden[hDist(gen)];
+					if (n->HasConnection(t)) n->SeverConnection(t);
+					else n->Connect(t);
+				}
+			}
 		}
 	};
 
