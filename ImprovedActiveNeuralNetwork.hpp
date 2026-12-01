@@ -7,8 +7,6 @@
 #include <vector>
 #include <stdexcept>
 
-#include "ImprovedActiveNeuralNetwork.hpp"
-
 
 /**
  * @brief Improved Active Neural Network
@@ -153,9 +151,9 @@ namespace QED::IANN {
 		float Excitation;                     // The current Excitation level of the Neuron. Firing a Signal does not inherently decrease Excitation.
 		timestamp LastChange;                 // The last update to the Neuron's excitation. Stored as an absolute timestamp relative to the beginning of the Neural Network's runtime.
 		timestamp LastSignal;                 // The last signal received by the neuron. Stored as an absolute timestamp relative to the beginning of the Neural Network's runtime.
-		SignalManager* SM;
-		NeuronType Type;
 	public:
+		NeuronType Type;
+		SignalManager* SM;
 		float LeakRate;                       // The rate at which the Excitation decreases at with respect to time.
 		float ExcitationThreshold;            // Dictates the minimum Excitation required for this Neuron to send a signal. Surpassing the Excitation Threshold fires a Signal, and prevents the Neuron from firing another Signal until the Signal Interval time has passed. Firing a Signal does not inherently decrease Excitation.
 		float SignalInterval;                 // The required interval between firing Signals.
