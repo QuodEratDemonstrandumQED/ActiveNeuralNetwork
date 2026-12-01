@@ -94,11 +94,11 @@ namespace QED::IANN {
 	 * @brief The tail of a Neuron that sends Signals.
 	 */
 	class Axon {
+		std::vector<Signal*> Signals;
+	public:
 		std::vector<Telodendron> Telodendria;
 		unsigned MyelinSheath;                // Dictates the signal time as inversely proportional to the Myelin Sheath.
 		float Weight;                         // The Weight of the signal being sent. Telodendria further modify this number.
-		std::vector<Signal*> Signals;
-	public:
 		Neuron* Sender;
 		Axon(std::vector<Telodendron>& tda, float wgt, Neuron* sender) : Telodendria(tda), MyelinSheath(3), Weight(wgt), Sender(sender) { }
 		Axon(Neuron* sender) : MyelinSheath(3), Weight(1), Sender(sender) { }
@@ -150,17 +150,17 @@ namespace QED::IANN {
 	 * @brief A Neuron, the basis of a Neural Network.
 	 */
 	class Neuron {
-		float LeakRate;                       // The rate at which the Excitation decreases at with respect to time.
-		float ExcitationThreshold;            // Dictates the minimum Excitation required for this Neuron to send a signal. Surpassing the Excitation Threshold fires a Signal, and prevents the Neuron from firing another Signal until the Signal Interval time has passed. Firing a Signal does not inherently decrease Excitation.
 		float Excitation;                     // The current Excitation level of the Neuron. Firing a Signal does not inherently decrease Excitation.
 		timestamp LastChange;                 // The last update to the Neuron's excitation. Stored as an absolute timestamp relative to the beginning of the Neural Network's runtime.
-		float SignalInterval;                 // The required interval between firing Signals.
 		timestamp LastSignal;                 // The last signal received by the neuron. Stored as an absolute timestamp relative to the beginning of the Neural Network's runtime.
-		Axon AxonComponent;
-	public:
 		SignalManager* SM;
-		unsigned INDEX;                       // The Index of the Neuron within the std::vector of the Neural Network it's a part of.
 		NeuronType Type;
+	public:
+		float LeakRate;                       // The rate at which the Excitation decreases at with respect to time.
+		float ExcitationThreshold;            // Dictates the minimum Excitation required for this Neuron to send a signal. Surpassing the Excitation Threshold fires a Signal, and prevents the Neuron from firing another Signal until the Signal Interval time has passed. Firing a Signal does not inherently decrease Excitation.
+		float SignalInterval;                 // The required interval between firing Signals.
+		Axon AxonComponent;
+		unsigned INDEX;                       // The Index of the Neuron within the std::vector of the Neural Network it's a part of.
 
 		Neuron(unsigned index, NeuronType type, SignalManager* sm) : LeakRate(0.1), ExcitationThreshold(1), Excitation(0), LastChange(0), SignalInterval(1), LastSignal(0), INDEX(index), Type(type), AxonComponent(this), SM(sm) { }
 
@@ -358,6 +358,41 @@ namespace QED::IANN {
 			for (Neuron* n : Hidden) n->UpdateLastChange(TimeSinceBeginning);
 			for (Neuron* n : Output) n->UpdateLastChange(TimeSinceBeginning);
 			return TimestepDuration;
+		}
+
+		/**
+		 * @brief Modifies the Neural Network.
+		 *
+		 * @param mys Axon Myelin Sheath modification amplitude. (non-negative, 0.0f for none)
+		 * @param wgt Axon and Telodendron Signal weight modification amplitude. (non-negative, 0.0f for none)
+		 * @param lrt Neuron Leak Rate modification amplitude. (non-negative, 0.0f for none)
+		 * @param ext Neuron Excitation Threshold modification amplitude. (non-negative, 0.0f for none)
+		 * @param sni Neuron Signal Interval modification amplitude. (non-negative, 0.0f for none)
+		 * @param con Inter-neuronal connection occurrence amplitude. (non-negative, 0.0f for none)
+		 * @param gen The same Mersenne Twister 19937 Pseudo-Random Number Generator previously used in the Neural Network's constructor to randomise the inter-Neuronal connections and weights of the Neural Network.
+		 */
+		void Evolve(float mys, float wgt, float lrt, float ext, float sni, float con, std::mt19937& gen) {
+			static std::uniform_real_distribution<float> dist_01(0.0f, 1.0f);
+			if (mys > 0) {
+				std::uniform_real_distribution<float> dist(-mys, mys);
+				for (Neuron*& n : Input) {
+					float an = dist(gen);
+					n->AxonComponent.MyelinSheath = (unsigned) std::abs(std::trunc(an + n->AxonComponent.MyelinSheath) + std::copysign(1.0f, an + n->AxonComponent.MyelinSheath) * (dist_01(gen) < std::fmod(std::abs(an + n->AxonComponent.MyelinSheath), 1)));
+				}
+				for (Neuron*& n : Hidden) {
+					float an = dist(gen);
+					n->AxonComponent.MyelinSheath = (unsigned) std::abs(std::trunc(an + n->AxonComponent.MyelinSheath) + std::copysign(1.0f, an + n->AxonComponent.MyelinSheath) * (dist_01(gen) < std::fmod(std::abs(an + n->AxonComponent.MyelinSheath), 1)));
+				}
+				for (Neuron*& n : Output) {
+					float an = dist(gen);
+					n->AxonComponent.MyelinSheath = (unsigned) std::abs(std::trunc(an + n->AxonComponent.MyelinSheath) + std::copysign(1.0f, an + n->AxonComponent.MyelinSheath) * (dist_01(gen) < std::fmod(std::abs(an + n->AxonComponent.MyelinSheath), 1)));
+				}
+			}
+			if (wgt > 0) {}
+			if (lrt > 0) {}
+			if (ext > 0) {}
+			if (sni > 0) {}
+			if (con > 0) {}
 		}
 	};
 
