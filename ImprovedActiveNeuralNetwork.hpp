@@ -303,6 +303,10 @@ namespace QED::IANN {
 		 * @param gen The Mersenne Twister 19937 Pseudo-Random Number Generator used to randomise the inter-Neuronal connections and weights of the Neural Network.
 		 */
 		NeuralNetwork(unsigned inputs, unsigned hidden, unsigned outputs, std::mt19937& gen) : TimeSinceBeginning(0.0f) {
+			Input.reserve(inputs);
+			Hidden.reserve(hidden);
+			Output.reserve(outputs);
+
 			// Generating Neurons.
 			for (unsigned i = 0; i < inputs; ++i) Input.push_back(new Neuron(i, InputNeuron, &SM));
 			for (unsigned i = 0; i < hidden; ++i) Hidden.push_back(new Neuron(i, HiddenNeuron, &SM));
@@ -332,14 +336,14 @@ namespace QED::IANN {
 			for (unsigned i = 0; i < 3*hidden; ++i) {
 				Neuron* snd = Hidden[i/3];
 				Neuron* tgt = Hidden[hDist(gen)];
-				if (!snd->HasConnection(tgt) && !tgt->HasConnection(snd)) snd->Connect(tgt);
+				if (tgt != snd && !snd->HasConnection(tgt) && !tgt->HasConnection(snd)) snd->Connect(tgt);
 				else --i;
 			}
 			// Additional Hidden-Hidden connections.
 			for (unsigned i = 0; i < 2*hidden; ++i) {
 				Neuron* snd = Hidden[hDist(gen)];
 				Neuron* tgt = Hidden[hDist(gen)];
-				if (!snd->HasConnection(tgt) && !tgt->HasConnection(snd)) snd->Connect(tgt);
+				if (tgt != snd && !snd->HasConnection(tgt) && !tgt->HasConnection(snd)) snd->Connect(tgt);
 				else --i;
 			}
 
@@ -352,6 +356,13 @@ namespace QED::IANN {
 			}
 
 			TimestepDuration = 1.0f;
+		}
+
+		NeuralNetwork(NeuralNetwork& tgtcpy) {
+			Input.reserve(tgtcpy.Input.size());
+			Hidden.reserve(tgtcpy.Hidden.size());
+			Output.reserve(tgtcpy.Output.size());
+			// TODO: Finish copy-constructor
 		}
 
 		/**
@@ -436,7 +447,8 @@ namespace QED::IANN {
 				std::uniform_int_distribution<unsigned> hDist(0, Hidden.size() - 1);
 				for (Neuron*& n : Hidden) {
 					if (dist_01(gen) >= con) continue;
-					Neuron* t = Hidden[hDist(gen)];
+					Neuron* t = n;
+					while (t == n) t = Hidden[hDist(gen)];
 					if (n->HasConnection(t)) n->SeverConnection(t);
 					else n->Connect(t);
 				}
