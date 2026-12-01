@@ -11,5 +11,9 @@ int main() {
 
     NN.Evolve(1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, gen);
 
+    QED::IANN::NeuralNetwork NN2 = QED::IANN::NeuralNetwork(NN);
+
+    NN2.Evolve(1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, gen);
+
     return 0;
 }
