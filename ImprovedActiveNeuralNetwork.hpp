@@ -65,7 +65,7 @@ namespace QED::IANN {
 		 * @param ax The Axon that is the parent of the Telodendron.
 		 * @return The new Telodendron that was created from the Telodendron.
 		 */
-		Telodendron Copy(NeuralNetwork*& nn, Axon*& ax);
+		Telodendron(Telodendron& tgtcpy, NeuralNetwork*& nn, Axon*& ax);
 
 		/**
 		 * @brief Sends a Signal to the Neuron that the Telodendron connects to.
@@ -101,6 +101,7 @@ namespace QED::IANN {
 		Neuron* Sender;
 		Axon(std::vector<Telodendron>& tda, float wgt, Neuron* sender) : Telodendria(tda), MyelinSheath(3), Weight(wgt), Sender(sender) { }
 		Axon(Neuron* sender) : MyelinSheath(3), Weight(1), Sender(sender) { }
+		Axon(Axon& tgtcpy, Neuron*& sender, NeuralNetwork* NN);
 
 		/**
 		 * @brief Sends a Signal down the Axon.
@@ -168,6 +169,8 @@ namespace QED::IANN {
 
 		Neuron(unsigned index, NeuronType type, SignalManager* sm) : LeakRate(0.1), ExcitationThreshold(1), Excitation(0), LastChange(0), SignalInterval(1), LastSignal(0), INDEX(index), Type(type), AxonComponent(this), SM(sm) { }
 
+		Neuron(Neuron*& tgtcpy, NeuralNetwork* NN);
+
 		/**
 		 * @brief Makes the Neuron receive a Signal.
 		 *
@@ -177,7 +180,8 @@ namespace QED::IANN {
 		 * @return The Signal emitted to the Axon to keep track of.
 		 */
 		void ReceiveSignal(Signal& s, timestamp at, timestamp ct) {
-			Excitation = CalculateLeak(at) + s.Weight;
+			UpdateLastChange(at);
+			Excitation += s.Weight;
 			LastChange = at;
 			if (at - LastSignal >= SignalInterval) {
 				LastSignal = at;
@@ -460,10 +464,13 @@ namespace QED::IANN {
 		SM->push_back(this, out, snd->Sender->INDEX);
 	}
 
-	inline Telodendron Telodendron::Copy(NeuralNetwork*& nn, Axon*& ax) {
-		if (Target->Type == InputNeuron)  return {nn->Input[Target->INDEX],  ax, Weight};
-		if (Target->Type == HiddenNeuron) return {nn->Hidden[Target->INDEX], ax, Weight};
-		if (Target->Type == OutputNeuron) return {nn->Output[Target->INDEX], ax, Weight};
+	inline Telodendron::Telodendron(Telodendron& tgtcpy, NeuralNetwork*& NN, Axon* ax) {
+		Sender = ax;
+		Weight = tgtcpy.Weight;
+		
+		if (Target->Type == InputNeuron)  { Target = NN->Input[Target->INDEX];  return; }
+		if (Target->Type == HiddenNeuron) { Target = NN->Hidden[Target->INDEX]; return; }
+		if (Target->Type == OutputNeuron) { Target = NN->Output[Target->INDEX]; return; }
 
 		// If this section is reached, it means that the previous if statements all failed, and therefore the target Neuron has no type.
 		throw std::logic_error("\n\nTelodendria Target Neuron has no type. Must be either InputNeuron, HiddenNeuron, or OutputNeuron.\n");
@@ -476,6 +483,16 @@ namespace QED::IANN {
 	inline void Axon::SendSignal(timestamp at, timestamp ct, bool out) {
 		if (!out) Signals.push_back(new Signal(at + 10.0f / MyelinSheath, Weight, this, (unsigned) Signals.size(), Sender->SM, false));
 		new Signal(at + 10.0f / MyelinSheath, Weight, this, (unsigned) Signals.size(), Sender->SM, true);
+	}
+	inline Axon::Axon(Axon& tgtcpy, Neuron* sender, NeuralNetwork* NN) : Sender(sender), Weight(tgtcpy.Weight), MyelinSheath(tgtcpy.MyelinSheath) {
+		Telodendria.reserve(tgtcpy.Telodendria.size());
+		for (Telodendron& t : tgtcpy.Telodendria) {
+			Telodendria.emplace_back(t, NN, this);
+		}
+	}
+
+	inline Neuron::Neuron(Neuron*& tgtcpy, NeuralNetwork* NN) : AxonComponent(this) {
+		AxonComponent = Axon(tgtcpy->AxonComponent, this, NN);
 	}
 
 	inline SignalManager::SignalManager(NeuralNetwork* nn) : NN(nn) {
