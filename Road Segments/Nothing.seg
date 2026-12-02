@@ -1,0 +1,23 @@
+!V
+.seg?V1
+!V~
+
+!N
+.name?NO
+.desc?A plain road segment with no obstacles nor anomalies.
+.difc?1
+!N~
+
+!L
+|        |
+|        |
+|        |
+|        |
+|        |
+|        |
+|        |
+|        |
+!L~
+
+!C
+!C~

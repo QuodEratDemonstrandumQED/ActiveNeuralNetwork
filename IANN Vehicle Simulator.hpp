@@ -1,0 +1,166 @@
+#ifndef QED_IANNVS
+#define QED_IANNVS
+
+#include <vector>
+#include <algorithm>
+#include <string>
+#include <fstream>
+#include <stdexcept>
+#include <format>
+#include <unordered_map>
+#include <utility>
+
+#include "ImprovedActiveNeuralNetwork.hpp"
+
+
+namespace QED::IANNVS {
+    namespace SegDecoder {
+        constexpr unsigned SEGVER = 1u;
+        constexpr unsigned SUPMIN = 1u;
+        constexpr unsigned SEGW   = 8u;
+        constexpr unsigned SEGH   = 8u;
+        struct Vector2 {
+            float x, y;
+        };
+        struct Wall {
+            Vector2 A, B;
+        };
+        enum segsec { Intermediate, Version, Identifier, Layout, Connections };
+        struct Segment {
+            std::string Name;
+            std::string Description;
+            int Difficulty;
+            std::vector<Wall> Walls;
+            Segment() { }
+            Segment(std::string fpath) {
+                static std::unordered_map<char, segsec> ssmap = {
+                    {'V', Version},
+                    {'N', Identifier},
+                    {'L', Layout},
+                    {'C', Connections}
+                };
+                std::ifstream file(fpath, std::ios::in);
+                if (!file.is_open()) throw std::logic_error(std::format("Unable to open file: {0}", fpath));
+                segsec ss = Intermediate;
+                std::string line;
+                std::vector<std::pair<char, Vector2>> Points;
+                int cline = -1;
+                while (std::getline(file, line)) {
+                    unsigned i = 0;
+                    char c = line[i];
+                    switch (c) {
+                        case '!':
+                            c = line[++i];
+                            if (i != line.size() - 1) {
+                                if (line[i + 1] == '~') {
+                                    ss = Intermediate;
+                                    if (i != line.size() - 2)
+                                        std::logic_error(std::format("Unexpected symbol following segsec change: {0} ({1})", line[i + 2], fpath));
+                                    break;
+                                }
+                                throw std::logic_error(std::format("Unexpected symbol following segsec change: {0} ({1})", line[i + 1], fpath));
+                            }
+                            ss = ssmap[c];
+                            continue;
+                        case '.': {
+                            ++i;
+                            if (ss == Version && line.substr(i, 4) == "seg?" && ss == Version) {
+                                int v = std::stoi(line.substr(i+4, line.size() - (i + 5)));
+                                if (v >= SUPMIN) continue;
+                                std::logic_error(std::format("Unsupported seg file version. Minimum supported is {0} and file is {1} ({2})", SUPMIN, v, fpath));
+                            }
+                            if (ss != Identifier) std::logic_error(std::format("Unexpected period (.) while outside of !V and !N. ({0})", fpath));
+                            std::string lss = line.substr(i, 5);
+                            if (lss == "name?")
+                                { Name = line.substr(i+5, line.size() - (i + 6)); continue; }
+                            if (lss == "desc?")
+                                { Description = line.substr(i+5, line.size() - (i + 6)); continue; }
+                            if (lss == "difc?")
+                                { Difficulty = std::stoi(line.substr(i+5, line.size() - (i + 6))); continue; }
+                            std::logic_error(std::format("Unexpected symbol in seg file following period (.): {0} ({1})", line[i], fpath));
+                        } case '|':
+                            if (ss != Layout) break;
+                            ++cline;
+                            for (int x = 0; c != '|'; c = line[++i]) {
+                                static const std::string skip = "# ";
+                                if (skip.contains(c)) continue;
+                                Points.push_back({c, {(float) x, (float) cline}});
+                            }
+                            continue;
+                        default:
+                            if (ss != Connections) throw std::logic_error(std::format("Unexpected symbol in seg file: {0} ({1})", line[4], fpath));
+                            if (line.substr(1, 2) == "..") {
+                                if (line.size() > 4) break;
+                                char a = line[0], b = line[3];
+                                auto it_a = std::find_if(Points.begin(), Points.end(), [a](std::pair<char, Vector2> p) {
+                                    return p.first == a;
+                                });
+                                auto it_b = std::find_if(Points.begin(), Points.end(), [b](std::pair<char, Vector2> p) {
+                                    return p.first == b;
+                                });
+                                Walls.emplace_back(it_a->second, it_b->second);
+                            }
+                    }
+                    throw std::logic_error(std::format("Unexpected symbol in seg file: {0} ({1})", c, fpath));
+                }
+                if (ss != Intermediate) std::cerr << "Warning: seg file ended with unfinished secseg. (" << fpath << ")";
+            }
+        };
+        struct Track {
+            std::vector<Segment> SegmentCollection;
+            std::vector<Segment> Segments;
+            Track(std::vector<Segment>& SC) : SegmentCollection(SC) { }
+            void push_back(Segment s) {
+                Segments.push_back(s);
+            }
+            void CheckGeneration(unsigned curpos, std::mt19937 gen) {
+                static std::uniform_int_distribution<unsigned> dist(0u, SegmentCollection.size() - 1u);
+                if (Segments.size() < curpos + 2u) push_back(SegmentCollection[dist(gen)]);
+            }
+            void Reset() {
+                Segments.resize(0u);
+            }
+        };
+    }
+    namespace {
+        float mys = 0.2f,
+              wgt = 0.2f,
+              lrt = 0.2f,
+              ext = 0.2f,
+              sni = 0.2f,
+              con = 0.1f;
+        std::mt19937 gen;
+        struct IANN_Tracker {
+            IANN::NeuralNetwork* NN;
+            float BestScore, LastScore;           // The best score and latest score achieved by this Neural Network.
+            unsigned Age;                         // The amount of generations this Neural Network has survived for.
+            unsigned Legacy;                      // The highest placement this Neural Network has acheived.
+            IANN_Tracker(IANN::NeuralNetwork* nn) : NN(nn), BestScore(0), LastScore(0), Age(0), Legacy(0) { }
+            IANN_Tracker(const IANN_Tracker& tgtcpy) : BestScore(0), LastScore(0), Age(0), Legacy(0) {
+                NN = new IANN::NeuralNetwork(*tgtcpy.NN);
+                NN->Evolve(mys, wgt, lrt, ext, sni, con, gen);
+            }
+            IANN_Tracker() { }
+        };
+        std::vector<IANN_Tracker> Trackers;
+        void NaturalSelection(unsigned top) {
+            std::sort(Trackers.begin(), Trackers.end(), [](IANN_Tracker a, IANN_Tracker b) {
+                return a.LastScore > b.LastScore || (a.LastScore == b.LastScore && a.Legacy < b.Legacy);
+            });
+            Trackers.resize(top);
+        }
+        void Repopulate(unsigned ChildCount) {
+            unsigned InitialSize = Trackers.size();
+            for (unsigned i = 0; i < InitialSize; ++i) for (unsigned j = 0; j < ChildCount; ++j) Trackers.emplace_back(Trackers[i]);
+        }
+        void Simulate() {}
+    }
+    void Set_mt19937(std::mt19937& mt19937) { gen = mt19937; }
+    void Trials(unsigned top, unsigned count) {
+        Simulate();
+        NaturalSelection(top);
+        Repopulate(count);
+    }
+}
+
+#endif

@@ -11,9 +11,23 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(raylib)
 
 add_executable(ActiveNeuralNetwork main.cpp)
-target_link_libraries(ActiveNeuralNetwork
+if (WIN32)
+    target_link_libraries(ActiveNeuralNetwork
         raylib
         opengl32
         gdi32
         winmm
-)
+    )
+else()
+    target_link_libraries(ActiveNeuralNetwork
+        raylib
+        GL
+        X11
+        Xrandr
+        Xinerama
+        Xcursor
+        Xi
+        pthread
+        dl
+    )
+endif()

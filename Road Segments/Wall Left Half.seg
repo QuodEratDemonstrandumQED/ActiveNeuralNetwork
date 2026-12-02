@@ -1,0 +1,27 @@
+!V
+.seg?V1
+!V~
+
+!N
+.name?WLH
+.desc?A plain road segment with a wall on the left half of the road, halfway through.
+.difc?2
+!N~
+
+!L
+|        |
+|        |
+|        |
+|D##C    |
+|A##B    |
+|        |
+|        |
+|        |
+!L~
+
+!C
+A..B
+B..C
+C..D
+D..A
+!C~

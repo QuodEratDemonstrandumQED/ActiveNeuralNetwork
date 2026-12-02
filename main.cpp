@@ -1,6 +1,7 @@
 #include <random>
 
 #include "IANN Visualizer.hpp"
+#include "IANN Vehicle Simulator.hpp"
 
 int main() {
     std::random_device rd;
