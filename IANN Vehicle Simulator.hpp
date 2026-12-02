@@ -55,11 +55,12 @@ namespace QED::IANNVS {
                                 if (line[i + 1] == '~') {
                                     ss = Intermediate;
                                     if (i != line.size() - 2)
-                                        std::logic_error(std::format("Unexpected symbol following segsec change: {0} ({1})", line[i + 2], fpath));
+                                        throw std::logic_error(std::format("Unexpected symbol following segsec change: {0} ({1})", line[i + 2], fpath));
                                     break;
                                 }
                                 throw std::logic_error(std::format("Unexpected symbol following segsec change: {0} ({1})", line[i + 1], fpath));
                             }
+                            if (ss != Intermediate) throw std::logic_error(std::format("Attempted to set new segsec without clearing the last segsec. ({0})", fpath));
                             ss = ssmap[c];
                             continue;
                         case '.': {
@@ -67,9 +68,9 @@ namespace QED::IANNVS {
                             if (ss == Version && line.substr(i, 4) == "seg?" && ss == Version) {
                                 int v = std::stoi(line.substr(i+4, line.size() - (i + 5)));
                                 if (v >= SUPMIN) continue;
-                                std::logic_error(std::format("Unsupported seg file version. Minimum supported is {0} and file is {1} ({2})", SUPMIN, v, fpath));
+                                throw std::logic_error(std::format("Unsupported seg file version. Minimum supported is {0} and file is {1} ({2})", SUPMIN, v, fpath));
                             }
-                            if (ss != Identifier) std::logic_error(std::format("Unexpected period (.) while outside of !V and !N. ({0})", fpath));
+                            if (ss != Identifier) throw std::logic_error(std::format("Unexpected period (.) while outside of !V and !N. ({0})", fpath));
                             std::string lss = line.substr(i, 5);
                             if (lss == "name?")
                                 { Name = line.substr(i+5, line.size() - (i + 6)); continue; }
@@ -77,20 +78,21 @@ namespace QED::IANNVS {
                                 { Description = line.substr(i+5, line.size() - (i + 6)); continue; }
                             if (lss == "difc?")
                                 { Difficulty = std::stoi(line.substr(i+5, line.size() - (i + 6))); continue; }
-                            std::logic_error(std::format("Unexpected symbol in seg file following period (.): {0} ({1})", line[i], fpath));
+                            throw std::logic_error(std::format("Unexpected symbol in seg file following period (.): {0} ({1})", line[i], fpath));
                         } case '|':
                             if (ss != Layout) break;
                             ++cline;
-                            for (int x = 0; c != '|'; c = line[++i]) {
+                            c = line[++i];
+                            for (int x = 0; c != '|'; c = line[++i], ++x) {
                                 static const std::string skip = "# ";
                                 if (skip.contains(c)) continue;
                                 Points.push_back({c, {(float) x, (float) cline}});
                             }
                             continue;
                         default:
-                            if (ss != Connections) throw std::logic_error(std::format("Unexpected symbol in seg file: {0} ({1})", line[4], fpath));
+                            if (ss != Connections) break;
                             if (line.substr(1, 2) == "..") {
-                                if (line.size() > 4) break;
+                                if (line.size() > 4) throw std::logic_error(std::format("Unexpected symbol in seg file: {0} ({1})", line[4], fpath));
                                 char a = line[0], b = line[3];
                                 auto it_a = std::find_if(Points.begin(), Points.end(), [a](std::pair<char, Vector2> p) {
                                     return p.first == a;
@@ -141,6 +143,21 @@ namespace QED::IANNVS {
                 NN->Evolve(mys, wgt, lrt, ext, sni, con, gen);
             }
             IANN_Tracker() { }
+            IANN_Tracker(IANN_Tracker&&) noexcept = default;
+            ~IANN_Tracker() {
+                delete NN;
+            }
+            IANN_Tracker& operator=(const IANN_Tracker& other) noexcept {
+                if (this != &other) {
+                    delete NN;
+                    NN = other.NN;
+                    BestScore = other.BestScore;
+                    LastScore = other.LastScore;
+                    Age = other.Age;
+                    Legacy = other.Legacy;
+                }
+                return *this;
+            }
         };
         std::vector<IANN_Tracker> Trackers;
         void NaturalSelection(unsigned top) {
