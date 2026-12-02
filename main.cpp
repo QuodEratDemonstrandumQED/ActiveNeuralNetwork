@@ -1,6 +1,6 @@
 #include <random>
 
-#include "ImprovedActiveNeuralNetwork.hpp"
+#include "IANN Visualizer.hpp"
 
 int main() {
     std::random_device rd;
@@ -14,6 +14,9 @@ int main() {
     QED::IANN::NeuralNetwork NN2 = QED::IANN::NeuralNetwork(NN);
 
     NN2.Evolve(1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, gen);
+
+    QED::IANNV::NeuralNetworkVisualizer NNV = QED::IANNV::NeuralNetworkVisualizer(&NN);
+    while (!NNV.Visualize()) { }
 
     return 0;
 }
