@@ -1,0 +1,27 @@
+!V
+.seg?1
+!V~
+
+!N
+.name?NO
+.desc?A plain road segment with a wall in the middle.
+.difc?3
+!N~
+
+!L
+|        |
+|        |
+|   AB   |
+|   ##   |
+|   ##   |
+|   DC   |
+|        |
+|        |
+!L~
+
+!C
+A..B
+B..C
+C..D
+D..A
+!C~

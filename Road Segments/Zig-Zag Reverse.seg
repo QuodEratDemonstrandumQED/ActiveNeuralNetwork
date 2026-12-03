@@ -1,0 +1,29 @@
+!V
+.seg?1
+!V~
+
+!N
+.name?ZZR
+.desc?A plain road segment with a zig-zag obstacle, but flipped horizontally.
+.difc?4
+!N~
+
+!L
+|F       |
+|##      |
+|# E     |
+|##     C|
+|D     ##|
+|     B #|
+|      ##|
+|       A|
+!L~
+
+!C
+A..B
+B..C
+C..A
+D..E
+E..F
+F..D
+!C~
