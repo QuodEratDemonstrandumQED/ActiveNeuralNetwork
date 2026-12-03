@@ -1,0 +1,31 @@
+!V
+.seg?V1
+!V~
+
+!N
+.name?HC
+.desc?A plain road segment with a wall and a hole in the middle.
+.difc?3
+!N~
+
+!L
+|        |
+|        |
+|        |
+|DC    GH|
+|AB    FE|
+|        |
+|        |
+|        |
+!L~
+
+!C
+A..B
+B..C
+C..D
+D..A
+E..F
+F..G
+G..H
+H..E
+!C~

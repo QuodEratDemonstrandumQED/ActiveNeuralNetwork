@@ -5,7 +5,7 @@
 !N
 .name?ZZ
 .desc?A plain road segment with a zig-zag obstacle.
-.difc?3
+.difc?4
 !N~
 
 !L
