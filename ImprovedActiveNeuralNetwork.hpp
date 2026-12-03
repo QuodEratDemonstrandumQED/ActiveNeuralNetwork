@@ -52,9 +52,9 @@ namespace QED::IANN {
 	 * Points to the target neuron to send signals to.
 	 */
 	class Telodendron {
-		Neuron* Target;
 		Axon* Sender;
 	public:
+		Neuron* Target;
 		float Weight;
 		Telodendron(Neuron*& tgt, Axon* snd, float wgt) : Target(tgt), Sender(snd), Weight(wgt) { }
 

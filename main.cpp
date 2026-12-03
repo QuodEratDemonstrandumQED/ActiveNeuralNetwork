@@ -17,7 +17,7 @@ int main() {
     NN2.Evolve(1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, gen);
 
     QED::IANNV::NeuralNetworkVisualizer NNV = QED::IANNV::NeuralNetworkVisualizer(&NN);
-    while (!NNV.Visualize()) { }
+    while (!NNV.Visualize(false)) { }
 
     return 0;
 }
