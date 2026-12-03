@@ -4,6 +4,7 @@
 #include "IANN Vehicle Simulator.hpp"
 
 int main() {
+    QED::IANNVS::SegDecoder::Segment s = QED::IANNVS::SegDecoder::Segment("Road Segments/Zig-Zag.seg");
     std::random_device rd;
     std::mt19937 gen(rd());
     QED::IANN::NeuralNetwork NN = QED::IANN::NeuralNetwork(2u, 20u, 2u, gen);

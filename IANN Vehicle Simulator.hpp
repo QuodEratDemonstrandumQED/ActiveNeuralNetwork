@@ -46,6 +46,7 @@ namespace QED::IANNVS {
                 std::vector<std::pair<char, Vector2>> Points;
                 int cline = -1;
                 while (std::getline(file, line)) {
+                    std::cout << "'" << line << "'" << std::endl;
                     unsigned i = 0;
                     char c = line[i];
                     switch (c) {
@@ -106,6 +107,10 @@ namespace QED::IANNVS {
                     throw std::logic_error(std::format("Unexpected symbol in seg file: {0} ({1})", c, fpath));
                 }
                 if (ss != Intermediate) std::cerr << "Warning: seg file ended with unfinished secseg. (" << fpath << ")";
+            }
+            friend std::ostream& operator<<(std::ostream& os, const Segment& seg) {
+                for (const Wall& w : seg.Walls) os << "(" << w.A.x << ", " << w.A.y << "), (" << w.B.x << ", " << w.B.y << ")\n";
+                return os;
             }
         };
         struct Track {
