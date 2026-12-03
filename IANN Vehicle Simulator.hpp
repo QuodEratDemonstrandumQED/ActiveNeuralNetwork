@@ -119,6 +119,7 @@ namespace QED::IANNVS {
             std::vector<Segment> SegmentCollection;
             std::vector<Segment> Segments;
             Track(std::vector<Segment>& SC) : SegmentCollection(SC) { }
+            Track() { }
             void push_back(Segment s) {
                 Segments.push_back(s);
             }
@@ -139,6 +140,7 @@ namespace QED::IANNVS {
               sni = 0.2f,
               con = 0.1f;
         std::mt19937 gen;
+        SegDecoder::Track Track;
         struct IANN_Tracker {
             IANN::NeuralNetwork* NN;
             float BestScore, LastScore;           // The best score and latest score achieved by this Neural Network.
@@ -177,10 +179,17 @@ namespace QED::IANNVS {
             unsigned InitialSize = Trackers.size();
             for (unsigned i = 0; i < InitialSize; ++i) for (unsigned j = 0; j < ChildCount; ++j) Trackers.emplace_back(Trackers[i]);
         }
-        void Simulate() {}
+        void Simulate() {
+            Track.Reset();
+            Track.CheckGeneration(0, gen);
+            for (IANN_Tracker& t : Trackers) {
+                Track.CheckGeneration(0, gen);
+            }
+        }
     }
+    void Set_Track(SegDecoder::Track& track) { Track = track; }
     void Set_mt19937(std::mt19937& mt19937) { gen = mt19937; }
-    void Trials(unsigned top, unsigned count) {
+    void Trial(unsigned top, unsigned count) {
         Simulate();
         NaturalSelection(top);
         Repopulate(count);
