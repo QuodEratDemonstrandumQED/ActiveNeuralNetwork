@@ -46,19 +46,20 @@ namespace QED::IANNVS {
                 std::vector<std::pair<char, Vector2>> Points;
                 int cline = -1;
                 while (std::getline(file, line)) {
-                    std::cout << "'" << line << "'" << std::endl;
+                    if (line == "") continue;
                     unsigned i = 0;
                     char c = line[i];
                     switch (c) {
                         case '!':
                             c = line[++i];
                             if (i != line.size() - 1) {
-                                if (line[i + 1] == '~') {
+                                if (line[i + 1] == '~' && ssmap[c] == ss) {
                                     ss = Intermediate;
                                     if (i != line.size() - 2)
                                         throw std::logic_error(std::format("Unexpected symbol following segsec change: {0} ({1})", line[i + 2], fpath));
-                                    break;
+                                    continue;
                                 }
+                                if (ssmap[c] != ss) throw std::logic_error(std::format("Attempted to clear the wrong segsec. ({0})", fpath));
                                 throw std::logic_error(std::format("Unexpected symbol following segsec change: {0} ({1})", line[i + 1], fpath));
                             }
                             if (ss != Intermediate) throw std::logic_error(std::format("Attempted to set new segsec without clearing the last segsec. ({0})", fpath));
@@ -67,18 +68,18 @@ namespace QED::IANNVS {
                         case '.': {
                             ++i;
                             if (ss == Version && line.substr(i, 4) == "seg?" && ss == Version) {
-                                int v = std::stoi(line.substr(i+4, line.size() - (i + 5)));
+                                int v = std::stoi(line.substr(i+4, line.size() - (i + 4)));
                                 if (v >= SUPMIN) continue;
                                 throw std::logic_error(std::format("Unsupported seg file version. Minimum supported is {0} and file is {1} ({2})", SUPMIN, v, fpath));
                             }
                             if (ss != Identifier) throw std::logic_error(std::format("Unexpected period (.) while outside of !V and !N. ({0})", fpath));
                             std::string lss = line.substr(i, 5);
                             if (lss == "name?")
-                                { Name = line.substr(i+5, line.size() - (i + 6)); continue; }
+                                { Name = line.substr(i+5, line.size() - (i + 5)); continue; }
                             if (lss == "desc?")
-                                { Description = line.substr(i+5, line.size() - (i + 6)); continue; }
+                                { Description = line.substr(i+5, line.size() - (i + 5)); continue; }
                             if (lss == "difc?")
-                                { Difficulty = std::stoi(line.substr(i+5, line.size() - (i + 6))); continue; }
+                                { Difficulty = std::stoi(line.substr(i+5, line.size() - (i + 5))); continue; }
                             throw std::logic_error(std::format("Unexpected symbol in seg file following period (.): {0} ({1})", line[i], fpath));
                         } case '|':
                             if (ss != Layout) break;
@@ -102,6 +103,7 @@ namespace QED::IANNVS {
                                     return p.first == b;
                                 });
                                 Walls.emplace_back(it_a->second, it_b->second);
+                                continue;
                             }
                     }
                     throw std::logic_error(std::format("Unexpected symbol in seg file: {0} ({1})", c, fpath));

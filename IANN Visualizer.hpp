@@ -54,14 +54,15 @@ namespace QED::IANNV {
     public:
         NeuralNetworkVisualizer(IANN::NeuralNetwork* nn) : NN(nn) {
             SetExitKey(0);
-            InitWindow(1920, 1080, "Ian (IANN) Visualizer Applet");
+            InitWindow(1280, 720, "Ian (IANN) Visualizer Applet");
         }
         bool Visualize(bool upd) {
             if (WindowShouldClose()) return true;
             BeginDrawing();
                 ClearBackground({0, 0, 0, 255});
-                static int centreX = 1920/2,
-                           centreY = 1080/2;
+                static int centreX = 1280/2,
+                           centreY = 720/2;
+                static Color In = {255, 127, 0, 255}, Out = {0, 127, 255, 255};
 
                 // Setting positions
                 static std::vector<Vector2> InputPoints;
@@ -83,17 +84,17 @@ namespace QED::IANNV {
                 // Drawing Axons
                 for (int i = 0; i < NN->Input.size(); ++i)
                     for (IANN::Telodendron& t : NN->Input[i]->AxonComponent.Telodendria)
-                        rlUtils::DrawLineGradient(InputPoints[i], HiddenPoints[t.Target->INDEX], {0, 255, 0, 255}, {255, 0, 255, 255});
+                        rlUtils::DrawLineGradient(InputPoints[i], HiddenPoints[t.Target->INDEX], Out, In);
                 for (int i = 0; i < NN->Hidden.size(); ++i)
                     for (IANN::Telodendron& t : NN->Hidden[i]->AxonComponent.Telodendria)
                         t.Target->Type==IANN::HiddenNeuron
-                          ? rlUtils::DrawCurveGradient(HiddenPoints[i], HiddenPoints[t.Target->INDEX], {centreX * ((i + t.Target->INDEX) % 2 == 0 ? 1.0f - 0.5f * std::abs(HiddenPoints[i].y - HiddenPoints[t.Target->INDEX].y) / centreY : 1.0f + 0.5f * std::abs(HiddenPoints[i].y - HiddenPoints[t.Target->INDEX].y) / centreY), (HiddenPoints[i].y + HiddenPoints[t.Target->INDEX].y) / 2.0f}, {0, 255, 0, 255}, {255, 0, 255, 255})
-                          : rlUtils::DrawLineGradient(HiddenPoints[i], OutputPoints[t.Target->INDEX], {0, 255, 0, 255}, {255, 0, 255, 255});
+                          ? rlUtils::DrawCurveGradient(HiddenPoints[i], HiddenPoints[t.Target->INDEX], {centreX * ((i + t.Target->INDEX) % 2 == 0 ? 1.0f - 0.5f * std::abs(HiddenPoints[i].y - HiddenPoints[t.Target->INDEX].y) / centreY : 1.0f + 0.5f * std::abs(HiddenPoints[i].y - HiddenPoints[t.Target->INDEX].y) / centreY), (HiddenPoints[i].y + HiddenPoints[t.Target->INDEX].y) / 2.0f}, Out, In)
+                          : rlUtils::DrawLineGradient(HiddenPoints[i], OutputPoints[t.Target->INDEX], Out, In);
 
                 // Drawing Neurons
-                for (int i = 0; i < NN->Input.size(); ++i)  DrawCircle(InputPoints[i].x,  InputPoints[i].y,  10, {255, 255, 255, 255});
-                for (int i = 0; i < NN->Hidden.size(); ++i) DrawCircle(HiddenPoints[i].x, HiddenPoints[i].y, 10, {255, 255, 255, 255});
-                for (int i = 0; i < NN->Output.size(); ++i) DrawCircle(OutputPoints[i].x, OutputPoints[i].y, 10, {255, 255, 255, 255});
+                for (int i = 0; i < NN->Input.size(); ++i)  DrawCircle(InputPoints[i].x,  InputPoints[i].y,  2, {255, 255, 255, 255});
+                for (int i = 0; i < NN->Hidden.size(); ++i) DrawCircle(HiddenPoints[i].x, HiddenPoints[i].y, 2, {255, 255, 255, 255});
+                for (int i = 0; i < NN->Output.size(); ++i) DrawCircle(OutputPoints[i].x, OutputPoints[i].y, 2, {255, 255, 255, 255});
             EndDrawing();
             return false;
         }
