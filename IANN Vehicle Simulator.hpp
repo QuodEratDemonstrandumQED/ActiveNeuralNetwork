@@ -9,6 +9,8 @@
 #include <format>
 #include <unordered_map>
 #include <utility>
+#include <numbers>
+#include <cmath>
 
 #include "ImprovedActiveNeuralNetwork.hpp"
 
@@ -179,11 +181,28 @@ namespace QED::IANNVS {
             unsigned InitialSize = Trackers.size();
             for (unsigned i = 0; i < InitialSize; ++i) for (unsigned j = 0; j < ChildCount; ++j) Trackers.emplace_back(Trackers[i]);
         }
+        float Raycast(SegDecoder::Vector2 Position, float Direction, SegDecoder::Track Track) {
+            //
+        }
+        std::vector<float> Circlecast(SegDecoder::Vector2 Position, float Direction, SegDecoder::Track Track) {
+            std::vector<float> ret;
+            for (float d = Direction, i = 0; i < 10.0f; ++i, d = std::fmod(d + std::numbers::pi / 5.0f, 2.0f * std::numbers::pi)) {
+                ret.push_back(Raycast(Position, d, Track));
+            }
+            return ret;
+        }
         void Simulate() {
             Track.Reset();
             Track.CheckGeneration(0, gen);
             for (IANN_Tracker& t : Trackers) {
-                Track.CheckGeneration(0, gen);
+                SegDecoder::Vector2 Position;
+                float Direction;
+                SegDecoder::Vector2 Velocity;
+                while (true) {
+                    Track.CheckGeneration(0, gen);
+                    t.NN->AddInputs(Circlecast(Position, Direction, Track));
+                    std::vector<std::vector<QED::IANN::Signal*>> Output = t.NN->SM.Outgoing;
+                }
             }
         }
     }
