@@ -169,6 +169,11 @@ namespace QED::IANNVS {
                 }
                 return *this;
             }
+            void SetNewScore(float score) {
+                LastScore = score;
+                if (score > LastScore) LastScore = score;
+                ++Age;
+            }
         };
         std::vector<IANN_Tracker> Trackers;
         void NaturalSelection(unsigned top) {
@@ -195,6 +200,7 @@ namespace QED::IANNVS {
                     if (d != -1 && d < Shortest) Shortest = d;
                 }
             }
+            return Shortest;
         }
         bool Hitcast(SegDecoder::Vector2 Position, SegDecoder::Vector2 Direction, SegDecoder::Track& Track) {
             float d = Raycast(Position, Direction, Track);
@@ -240,6 +246,7 @@ namespace QED::IANNVS {
                     Velocity.x *= std::pow(0.99f, time);
                     Velocity.y *= std::pow(0.99f, time);
                 }
+                t.SetNewScore(Position.y);
             }
         }
     }
