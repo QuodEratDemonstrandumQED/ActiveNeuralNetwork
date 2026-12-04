@@ -158,10 +158,10 @@ namespace QED::IANN {
 	 * @brief A Neuron, the basis of a Neural Network.
 	 */
 	class Neuron {
-		float Excitation;                         // The current Excitation level of the Neuron. Firing a Signal does not inherently decrease Excitation.
 		timestamp LastChange;                     // The last update to the Neuron's excitation. Stored as an absolute timestamp relative to the beginning of the Neural Network's runtime.
 		timestamp LastSignal;                     // The last signal received by the neuron. Stored as an absolute timestamp relative to the beginning of the Neural Network's runtime.
 	public:
+		float Excitation;                         // The current Excitation level of the Neuron. Firing a Signal does not inherently decrease Excitation.
 		NeuronType Type;
 		SignalManager* SM;
 		float LeakRate;                           // The rate at which the Excitation decreases at with respect to time.
@@ -169,7 +169,6 @@ namespace QED::IANN {
 		float SignalInterval;                     // The required interval between firing Signals.
 		Axon AxonComponent;
 		unsigned INDEX;                           // The Index of the Neuron within the std::vector of the Neural Network it's a part of.
-
 		Neuron(unsigned index, NeuronType type, SignalManager* sm) : LeakRate(0.1), ExcitationThreshold(1), Excitation(0), LastChange(0), SignalInterval(1), LastSignal(0), INDEX(index), Type(type), AxonComponent(this), SM(sm) { }
 
 		Neuron(Neuron*& tgtcpy, NeuralNetwork* NN);
@@ -478,6 +477,10 @@ namespace QED::IANN {
 					else n->Connect(t);
 				}
 			}
+		}
+		void AddInputs(std::vector<float> inputs) {
+			if (inputs.size() != Input.size()) throw std::logic_error(std::format("Wrong number of inputs provided to Improved Active Neural Network. ({0} provided, {1} required)", inputs.size(), Input.size()));
+			for (unsigned i = 0; i < Input.size(); ++i) Input[i]->Excitation += inputs[i];
 		}
 	};
 
