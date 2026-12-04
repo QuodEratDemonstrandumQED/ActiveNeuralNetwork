@@ -181,15 +181,41 @@ namespace QED::IANNVS {
             unsigned InitialSize = Trackers.size();
             for (unsigned i = 0; i < InitialSize; ++i) for (unsigned j = 0; j < ChildCount; ++j) Trackers.emplace_back(Trackers[i]);
         }
-        float Raycast(SegDecoder::Vector2 Position, float Direction, SegDecoder::Track Track) {
-            //
+        float Singlecast(SegDecoder::Vector2 Position, SegDecoder::Vector2 Direction, SegDecoder::Wall& Wall, unsigned WallOffset) {
+            float t = (Direction.y * (Wall.A.x - Position.x) - Direction.x * (Wall.A.y + WallOffset - Position.y))/(Direction.x * (Wall.B.y - Wall.A.y) - Direction.y * (Wall.B.x - Wall.A.x));
+            if (t <= 0) return -1;
+            return ((Wall.B.y - Wall.A.y) * t + Wall.A.y + WallOffset - Position.y) / Direction.y;
+        }
+        float Raycast(SegDecoder::Vector2 Position, SegDecoder::Vector2 Direction, SegDecoder::Track& Track) {
+            float Shortest = 16.0f;
+            for (unsigned i = 0; i < Track.Segments.size(); ++i) {
+                SegDecoder::Segment& s = Track.Segments[i];
+                for (SegDecoder::Wall& w : s.Walls) {
+                    float d = Singlecast(Position, Direction, w, 8u * i);
+                    if (d != -1 && d < Shortest) Shortest = d;
+                }
+            }
+        }
+        bool Hitcast(SegDecoder::Vector2 Position, SegDecoder::Vector2 Direction, SegDecoder::Track& Track) {
+            float d = Raycast(Position, Direction, Track);
+            if (d * d > Direction.x * Direction.x + Direction.y * Direction.y) return false;
+            return true;
         }
         std::vector<float> Circlecast(SegDecoder::Vector2 Position, float Direction, SegDecoder::Track Track) {
             std::vector<float> ret;
             for (float d = Direction, i = 0; i < 10.0f; ++i, d = std::fmod(d + std::numbers::pi / 5.0f, 2.0f * std::numbers::pi)) {
-                ret.push_back(Raycast(Position, d, Track));
+                ret.push_back(1.0f/Raycast(Position, {std::cos(d), std::sin(d)}, Track));
             }
             return ret;
+        }
+        float SumOutput(std::vector<QED::IANN::Signal*> Signals) {
+            float sum = 0.0f;
+            for (QED::IANN::Signal*& s : Signals) {
+                sum += s->Weight;
+                delete s;
+            }
+            Signals = {};
+            return sum;
         }
         void Simulate() {
             Track.Reset();
@@ -201,7 +227,18 @@ namespace QED::IANNVS {
                 while (true) {
                     Track.CheckGeneration(0, gen);
                     t.NN->AddInputs(Circlecast(Position, Direction, Track));
-                    std::vector<std::vector<QED::IANN::Signal*>> Output = t.NN->SM.Outgoing;
+                    float time = t.NN->Step() / 10.0f;
+                    std::vector<std::vector<QED::IANN::Signal*>>& Output = t.NN->SM.Outgoing;
+                    std::vector<float> Outsum;
+                    for (std::vector<QED::IANN::Signal*> sv : Output) Outsum.push_back(SumOutput(sv));
+                    Direction += Outsum[2] - Outsum[3];
+                    Velocity.x += 0.25f * (Outsum[0] - Outsum[1]) * std::cos(Direction);
+                    Velocity.y += 0.25f * (Outsum[0] - Outsum[1]) * std::sin(Direction);
+                    if (Hitcast(Position, {Velocity.x * time, Velocity.y * time}, Track)) break;
+                    Position.x += Velocity.x * time;
+                    Position.y += Velocity.y * time;
+                    Velocity.x *= std::pow(0.99f, time);
+                    Velocity.y *= std::pow(0.99f, time);
                 }
             }
         }
