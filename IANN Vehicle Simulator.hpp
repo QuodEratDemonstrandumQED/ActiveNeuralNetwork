@@ -171,7 +171,7 @@ namespace QED::IANNVS {
             }
             void SetNewScore(float score) {
                 LastScore = score;
-                if (score > LastScore) LastScore = score;
+                if (score > BestScore) BestScore = score;
                 ++Age;
             }
         };
@@ -185,6 +185,12 @@ namespace QED::IANNVS {
         void Repopulate(unsigned ChildCount) {
             unsigned InitialSize = Trackers.size();
             for (unsigned i = 0; i < InitialSize; ++i) for (unsigned j = 0; j < ChildCount; ++j) Trackers.emplace_back(Trackers[i]);
+        }
+        void Populate(unsigned Amount) {
+            Trackers.reserve(Amount);
+            for (unsigned i = 0; i < Amount; ++i) {
+                Trackers.push_back(IANN_Tracker(new IANN::NeuralNetwork(36, 64, 4, gen)));
+            }
         }
         float Singlecast(SegDecoder::Vector2 Position, SegDecoder::Vector2 Direction, SegDecoder::Wall& Wall, unsigned WallOffset) {
             float t = (Direction.y * (Wall.A.x - Position.x) - Direction.x * (Wall.A.y + WallOffset - Position.y))/(Direction.x * (Wall.B.y - Wall.A.y) - Direction.y * (Wall.B.x - Wall.A.x));
@@ -209,7 +215,8 @@ namespace QED::IANNVS {
         }
         std::vector<float> Circlecast(SegDecoder::Vector2 Position, float Direction, SegDecoder::Track Track) {
             std::vector<float> ret;
-            for (float d = Direction, i = 0; i < 10.0f; ++i, d = std::fmod(d + std::numbers::pi / 5.0f, 2.0f * std::numbers::pi)) {
+            ret.reserve(36u);
+            for (float d = Direction, i = 0; i < 36.0f; ++i, d = std::fmod(d + std::numbers::pi / 18.0f, 2.0f * std::numbers::pi)) {
                 ret.push_back(1.0f/Raycast(Position, {std::cos(d), std::sin(d)}, Track));
             }
             return ret;
@@ -248,6 +255,11 @@ namespace QED::IANNVS {
                 }
                 t.SetNewScore(Position.y);
             }
+        }
+        void ContinuousSimulation(unsigned top, unsigned ChildCount) {
+            Simulate();
+            NaturalSelection(top);
+            Repopulate(ChildCount);
         }
     }
     void Set_Track(SegDecoder::Track& track) { Track = track; }

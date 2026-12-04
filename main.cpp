@@ -27,7 +27,16 @@ int main() {
             Segments.emplace_back(e.path().string());
     QED::IANNVS::SegDecoder::Track Track = QED::IANNVS::SegDecoder::Track(Segments);
 
-    while (!NNV.Visualize(false)) { }
+    QED::IANNVS::Set_Track(Track);
+    QED::IANNVS::Set_mt19937(gen);
+
+    QED::IANNVS::Populate(25);
+
+    //while (!NNV.Visualize(true)) { }
+    for (unsigned i = 0; i < 125; ++i) {
+        QED::IANNVS::ContinuousSimulation(5u, 4u);
+        std::cout << "Generation " << i << " | Last Score " << QED::IANNVS::Trackers[0].LastScore << " | Best Score " << QED::IANNVS::Trackers[0].BestScore << std::endl;
+    }
 
     return 0;
 }
