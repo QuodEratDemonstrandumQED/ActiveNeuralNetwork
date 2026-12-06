@@ -13,6 +13,7 @@
 #include <cmath>
 #include <chrono>
 #include <thread>
+#include <omp.h>
 
 #include "ImprovedActiveNeuralNetwork.hpp"
 
@@ -112,6 +113,8 @@ namespace QED::IANNVS {
                     throw std::logic_error(std::format("Unexpected symbol in seg file: {0} ({1})", c, fpath));
                 }
                 if (ss != Intermediate) std::cerr << "Warning: seg file ended with unfinished secseg. (" << fpath << ")";
+                Walls.push_back({{0.0f, 0.0f}, {0.0f, 7.0f}});
+                Walls.push_back({{7.0f, 0.0f}, {7.0f, 7.0f}});
             }
             friend std::ostream& operator<<(std::ostream& os, const Segment& seg) {
                 for (const Wall& w : seg.Walls) os << "(" << w.A.x << ", " << w.A.y << "), (" << w.B.x << ", " << w.B.y << ")\n";
@@ -128,7 +131,10 @@ namespace QED::IANNVS {
             }
             void CheckGeneration(unsigned curpos, std::mt19937& gen) {
                 static std::uniform_int_distribution<unsigned> dist(0u, SegmentCollection.size() - 1u);
-                while (Segments.size() < curpos + 5u) push_back(SegmentCollection[dist(gen)]);
+                if (Segments.size() < curpos % 50u + 50u) {
+                    #pragma omp critical
+                    while (Segments.size() < curpos % 50u + 50u) push_back(SegmentCollection[dist(gen)]);
+                }
             }
             void Reset() {
                 Segments.resize(0u);
@@ -316,22 +322,24 @@ namespace QED::IANNVS {
             t.SetNewScore(Position.y);
             return std::make_tuple(Position.y, PositionTracking, timestep);
         }
-        bool Simulate() {
+        bool Simulate(bool Spectate) {
             Track.Reset();
             Track.CheckGeneration(0, gen);
             std::pair<float, std::vector<SegDecoder::Vector2>> BestTracker = {0.0f, {}};
             float tm = 0.0f;
+            #pragma omp parallel for
             for (IANN_Tracker& t : Trackers) {
                 std::tuple<float, std::vector<SegDecoder::Vector2>, float> temp = SimulateSingle(t);
+                #pragma omp critical
                 if (std::get<0>(temp) >= BestTracker.first) {
                     BestTracker = {std::get<0>(temp), std::get<1>(temp)};
                     tm = std::get<2>(temp);
                 }
             }
-            return V::Spectate(Track, BestTracker, tm);
+            return Spectate ? V::Spectate(Track, BestTracker, tm) : false;
         }
-        bool ContinuousSimulation(unsigned top, unsigned ChildCount) {
-            bool b = Simulate();
+        bool ContinuousSimulation(unsigned top, unsigned ChildCount, unsigned SpectatingFrequency, unsigned i) {
+            bool b = Simulate((i + 1) % SpectatingFrequency == 0);
             NaturalSelection(top);
             Repopulate(ChildCount);
             return b;
@@ -339,11 +347,6 @@ namespace QED::IANNVS {
     }
     void Set_Track(SegDecoder::Track& track) { Track = track; }
     void Set_mt19937(std::mt19937& mt19937) { gen = mt19937; }
-    void Trial(unsigned top, unsigned count) {
-        Simulate();
-        NaturalSelection(top);
-        Repopulate(count);
-    }
 }
 
 #endif
