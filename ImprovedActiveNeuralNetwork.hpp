@@ -65,7 +65,14 @@ namespace QED::IANN {
          * @param ax The Axon that is the parent of the Telodendron.
          * @return The new Telodendron that was created from the Telodendron.
          */
-        Telodendron(Telodendron& tgtcpy, NeuralNetwork*& NN, Axon* ax);
+        Telodendron(Telodendron& tgtcpy, NeuralNetwork*& NN, Axon* ax) {
+            Sender = ax;
+            Weight = tgtcpy.Weight;
+
+            Target = nullptr;
+        }
+
+        void ResetTarget(Telodendron& tgtcpy, NeuralNetwork*& NN);
 
         /**
          * @brief Sends a Signal to the Neuron that the Telodendron connects to.
@@ -75,7 +82,7 @@ namespace QED::IANN {
          * @param ct The current timestamp.
          * @return The Signal being sent.
          */
-        void SendSignal(Signal s, timestamp at, timestamp ct);
+        void SendSignal(Signal s, timestamp at, timestamp ct) const;
 
         /**
          * @brief Checks if the Telodendron is connecting to a specific target Neuron.
@@ -104,6 +111,10 @@ namespace QED::IANN {
         Axon(Axon& tgtcpy, Neuron* sender, NeuralNetwork* NN);
         ~Axon() {
             for (Signal*& s : Signals) delete s;
+        }
+
+        void ResetTarget(Axon* tgtcpy, NeuralNetwork* NN) {
+            for (unsigned i = 0; i < tgtcpy->Telodendria.size(); ++i) Telodendria[i].ResetTarget(tgtcpy->Telodendria[i], NN);
         }
 
         /**
@@ -173,6 +184,10 @@ namespace QED::IANN {
 
         Neuron(Neuron*& tgtcpy, NeuralNetwork* NN);
 
+        void ResetTarget(Neuron* tgtcpy, NeuralNetwork* NN) {
+            AxonComponent.ResetTarget(&tgtcpy->AxonComponent, NN);
+        }
+
         /**
          * @brief Makes the Neuron receive a Signal.
          *
@@ -198,7 +213,7 @@ namespace QED::IANN {
          */
         void UpdateLastChange(timestamp ct) {
             // Check if another Signal can be sent before the timestep ends.
-            if (LastSignal + SignalInterval <= ct && CalculateLeak(LastSignal + SignalInterval) >= ExcitationThreshold) {
+            if (LastSignal + SignalInterval >= LastChange && LastSignal + SignalInterval <= ct && CalculateLeak(LastSignal + SignalInterval) >= ExcitationThreshold) {
                 LastSignal += SignalInterval;
                 AxonComponent.SendSignal(LastSignal, ct, Type == OutputNeuron);
             }
@@ -257,7 +272,7 @@ namespace QED::IANN {
          * @param nn The Neural Network that the Signal Manager resides within.
          */
         SignalManager(NeuralNetwork* nn);
-        SignalManager(SignalManager& tgtcpy) : NN(tgtcpy.NN) {
+        SignalManager(SignalManager& tgtcpy, NeuralNetwork* nn) : NN(nn) {
             Outgoing.reserve(tgtcpy.Outgoing.size());
             for (int i = 0; i < tgtcpy.Outgoing.size(); ++i) Outgoing.emplace_back();
         }
@@ -304,8 +319,8 @@ namespace QED::IANN {
 
     class NeuralNetwork {
         timestamp TimeSinceBeginning;             // A timestamp relative to the beginning of the execution of the Neural Network.
-        float TimestepDuration;
     public:
+        float TimestepDuration;
         SignalManager SM;
         std::vector<Neuron*> Input;
         std::vector<Neuron*> Hidden;
@@ -373,15 +388,17 @@ namespace QED::IANN {
             TimestepDuration = 1.0f;
         }
 
-        NeuralNetwork(NeuralNetwork& tgtcpy) : TimeSinceBeginning(0.0f), TimestepDuration(tgtcpy.TimestepDuration), SM(tgtcpy.SM) {
-            Input.reserve(tgtcpy.Input.size());
+        NeuralNetwork(NeuralNetwork& tgtcpy) : TimeSinceBeginning(0.0f), TimestepDuration(tgtcpy.TimestepDuration), SM(tgtcpy.SM, this) {
+             Input.reserve(tgtcpy.Input.size());
             Hidden.reserve(tgtcpy.Hidden.size());
             Output.reserve(tgtcpy.Output.size());
-            // TODO: Finish copy-constructor
+            for (Neuron*& i : tgtcpy.Input)  {  Input.push_back(new Neuron(i,  this)); }
+            for (Neuron*& i : tgtcpy.Hidden) { Hidden.push_back(new Neuron(i, this)); }
+            for (Neuron*& i : tgtcpy.Output) { Output.push_back(new Neuron(i, this)); }
 
-            for (int i = 0; i < tgtcpy.Input.size(); ++i) Input.push_back(new  Neuron(-1u, InputNeuron,  nullptr));
-            for (int i = 0; i < tgtcpy.Hidden.size(); ++i) Hidden.push_back(new Neuron(-1u, HiddenNeuron, nullptr));
-            for (int i = 0; i < tgtcpy.Output.size(); ++i) Output.push_back(new Neuron(-1u, OutputNeuron, nullptr));
+            for (int i = 0; i < tgtcpy.Input.size();  ++i) {  Input[i]->ResetTarget(tgtcpy.Input[i],  this); }
+            for (int i = 0; i < tgtcpy.Hidden.size(); ++i) { Hidden[i]->ResetTarget(tgtcpy.Hidden[i], this); }
+            for (int i = 0; i < tgtcpy.Output.size(); ++i) { Output[i]->ResetTarget(tgtcpy.Output[i], this); }
         }
         ~NeuralNetwork() {
             for (Neuron*& n : Input)  delete n;
@@ -488,10 +505,11 @@ namespace QED::IANN {
         SM->push_back(this, out, snd->Sender->INDEX);
     }
 
-    inline Telodendron::Telodendron(Telodendron& tgtcpy, NeuralNetwork*& NN, Axon* ax) {
-        Sender = ax;
-        Weight = tgtcpy.Weight;
-        
+    inline void Telodendron::SendSignal(Signal s, timestamp at, timestamp ct) const {
+        s.Weight *= Weight;
+        Target->ReceiveSignal(s, at, ct);
+    }
+    inline void Telodendron::ResetTarget(Telodendron& tgtcpy, NeuralNetwork*& NN) {
         if (tgtcpy.Target->Type == InputNeuron)  { Target = NN->Input[tgtcpy.Target->INDEX];  return; }
         if (tgtcpy.Target->Type == HiddenNeuron) { Target = NN->Hidden[tgtcpy.Target->INDEX]; return; }
         if (tgtcpy.Target->Type == OutputNeuron) { Target = NN->Output[tgtcpy.Target->INDEX]; return; }
@@ -499,14 +517,10 @@ namespace QED::IANN {
         // If this section is reached, it means that the previous if statements all failed, and therefore the target Neuron has no type.
         throw std::logic_error("\n\nTelodendria Target Neuron has no type. Must be either InputNeuron, HiddenNeuron, or OutputNeuron.\n");
     }
-    inline void Telodendron::SendSignal(Signal s, timestamp at, timestamp ct) {
-        s.Weight *= Weight;
-        Target->ReceiveSignal(s, at, ct);
-    }
 
     inline void Axon::SendSignal(timestamp at, timestamp ct, bool out) {
         if (!out) Signals.push_back(new Signal(at + 10.0f / MyelinSheath, Weight, this, (unsigned) Signals.size(), Sender->SM, false));
-        new Signal(at + 10.0f / MyelinSheath, Weight, this, (unsigned) Signals.size(), Sender->SM, true);
+        else new Signal(at + 10.0f / MyelinSheath, Weight, this, (unsigned) Signals.size(), Sender->SM, true);
     }
     inline Axon::Axon(Axon& tgtcpy, Neuron* sender, NeuralNetwork* NN) : Sender(sender), Weight(tgtcpy.Weight), MyelinSheath(tgtcpy.MyelinSheath) {
         Telodendria.reserve(tgtcpy.Telodendria.size());

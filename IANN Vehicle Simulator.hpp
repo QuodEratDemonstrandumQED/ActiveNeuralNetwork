@@ -11,16 +11,17 @@
 #include <utility>
 #include <numbers>
 #include <cmath>
+#include <chrono>
+#include <thread>
 
 #include "ImprovedActiveNeuralNetwork.hpp"
-
 
 namespace QED::IANNVS {
     namespace SegDecoder {
         constexpr unsigned SEGVER = 1u;
         constexpr unsigned SUPMIN = 1u;
-        constexpr unsigned SEGW   = 8u;
-        constexpr unsigned SEGH   = 8u;
+        constexpr unsigned SEGW   = 7u;
+        constexpr unsigned SEGH   = 7u;
         struct Vector2 {
             float x, y;
         };
@@ -120,19 +121,52 @@ namespace QED::IANNVS {
         struct Track {
             std::vector<Segment> SegmentCollection;
             std::vector<Segment> Segments;
-            Track(std::vector<Segment>& SC) : SegmentCollection(SC) { }
+            Track(std::vector<Segment>& SC) : SegmentCollection(SC) { for (Segment& s : SegmentCollection) std::cout << s << std::endl; }
             Track() { }
             void push_back(Segment s) {
                 Segments.push_back(s);
             }
-            void CheckGeneration(unsigned curpos, std::mt19937 gen) {
+            void CheckGeneration(unsigned curpos, std::mt19937& gen) {
                 static std::uniform_int_distribution<unsigned> dist(0u, SegmentCollection.size() - 1u);
-                if (Segments.size() < curpos + 2u) push_back(SegmentCollection[dist(gen)]);
+                while (Segments.size() < curpos + 5u) push_back(SegmentCollection[dist(gen)]);
             }
             void Reset() {
                 Segments.resize(0u);
             }
         };
+    }
+    namespace V {
+        namespace {
+            namespace rl {
+                #include "raylib.h"
+            }
+            unsigned sMult;
+            bool init;
+        }
+        void Init(unsigned smult) {
+            sMult = smult;
+            init = true;
+            rl::SetExitKey(0);
+            rl::InitWindow(sMult * 7u, sMult * 28u, "Ian (IANN) Vehicle Simulator Visualiser");
+        }
+        void DrawSegment(SegDecoder::Segment& s, SegDecoder::Vector2 p, unsigned sp) {
+            static unsigned hh = sMult * 14u;
+            rl::DrawLine(0, hh - sMult * (sp * 7.0f - p.y), sMult * 7.0f, hh - sMult * (sp * 7.0f - p.y), {127, 127, 127, 255});
+            for (SegDecoder::Wall w : s.Walls) rl::DrawLine(sMult * w.A.x, hh - sMult * (w.A.y - p.y + sp * 7.0f), sMult * w.B.x, hh - sMult * (w.B.y - p.y + sp * 7.0f), {0, 255, 255, 255});
+        }
+        bool Spectate(SegDecoder::Track& t, std::pair<float, std::vector<SegDecoder::Vector2>>& tracking, float speed) {
+            if (!init) return false;
+            for (SegDecoder::Vector2& pos : tracking.second) {
+                if (rl::WindowShouldClose()) return true;
+                rl::BeginDrawing();
+                    rl::ClearBackground({0, 0, 0, 255});
+                    for (unsigned i = 0; i < t.Segments.size(); ++i) DrawSegment(t.Segments[i], pos, i);
+                    rl::DrawCircle(pos.x * sMult, sMult * 14u, sMult / 5.0f, {255, 0, 0, 255});
+                rl::EndDrawing();
+                std::this_thread::sleep_for(std::chrono::milliseconds((int) (speed * 100.0f)));
+            }
+            return false;
+        }
     }
     namespace {
         float mys = 0.2f,
@@ -153,19 +187,33 @@ namespace QED::IANNVS {
                 NN = new IANN::NeuralNetwork(*tgtcpy.NN);
                 NN->Evolve(mys, wgt, lrt, ext, sni, con, gen);
             }
-            IANN_Tracker() { }
-            IANN_Tracker(IANN_Tracker&&) noexcept = default;
+            IANN_Tracker() : NN(nullptr), BestScore(0.0f), LastScore(0.0f), Age(0u), Legacy(0u) { }
+            IANN_Tracker(IANN_Tracker&& tgtmv) noexcept : NN(tgtmv.NN), BestScore(tgtmv.BestScore), LastScore(tgtmv.LastScore), Age(tgtmv.Age), Legacy(tgtmv.Legacy) {
+                tgtmv.NN = nullptr;
+            }
             ~IANN_Tracker() {
                 delete NN;
             }
-            IANN_Tracker& operator=(const IANN_Tracker& other) noexcept {
-                if (this != &other) {
+            IANN_Tracker& operator=(const IANN_Tracker& tgtas) noexcept {
+                if (this != &tgtas) {
                     delete NN;
-                    NN = other.NN;
-                    BestScore = other.BestScore;
-                    LastScore = other.LastScore;
-                    Age = other.Age;
-                    Legacy = other.Legacy;
+                    NN = new IANN::NeuralNetwork(*tgtas.NN);
+                    BestScore = tgtas.BestScore;
+                    LastScore = tgtas.LastScore;
+                    Age = tgtas.Age;
+                    Legacy = tgtas.Legacy;
+                }
+                return *this;
+            }
+            IANN_Tracker& operator=(IANN_Tracker&& tgtas) noexcept {
+                if (this != &tgtas) {
+                    delete NN;
+                    NN = tgtas.NN;
+                    BestScore = tgtas.BestScore;
+                    LastScore = tgtas.LastScore;
+                    Age = tgtas.Age;
+                    Legacy = tgtas.Legacy;
+                    tgtas.NN = nullptr;
                 }
                 return *this;
             }
@@ -177,7 +225,7 @@ namespace QED::IANNVS {
         };
         std::vector<IANN_Tracker> Trackers;
         void NaturalSelection(unsigned top) {
-            std::sort(Trackers.begin(), Trackers.end(), [](IANN_Tracker a, IANN_Tracker b) {
+            std::sort(Trackers.begin(), Trackers.end(), [](const IANN_Tracker& a, const IANN_Tracker& b) {
                 return a.LastScore > b.LastScore || (a.LastScore == b.LastScore && a.Legacy < b.Legacy);
             });
             Trackers.resize(top);
@@ -193,16 +241,24 @@ namespace QED::IANNVS {
             }
         }
         float Singlecast(SegDecoder::Vector2 Position, SegDecoder::Vector2 Direction, SegDecoder::Wall& Wall, unsigned WallOffset) {
-            float t = (Direction.y * (Wall.A.x - Position.x) - Direction.x * (Wall.A.y + WallOffset - Position.y))/(Direction.x * (Wall.B.y - Wall.A.y) - Direction.y * (Wall.B.x - Wall.A.x));
-            if (t <= 0) return -1;
-            return ((Wall.B.y - Wall.A.y) * t + Wall.A.y + WallOffset - Position.y) / Direction.y;
+            SegDecoder::Vector2 a = {Wall.A.x - Position.x, Wall.A.y + WallOffset - Position.y};
+            SegDecoder::Vector2 d = {Wall.B.x - Wall.A.x, Wall.B.y - Wall.A.y};
+            if ((Direction.x == 0 && Direction.y == 0) || (d.x == 0 && d.y == 0)) return -1;
+
+            float q = (a.x * Direction.y - a.y * Direction.x) / (d.y * Direction.x - d.x * Direction.y);
+            if (q < 0 || q > 1) return -1.0f;
+            float w;
+            if (Direction.x != 0) w = (a.x + q * d.x) / Direction.x;
+            else w = (a.y + q * d.y) / Direction.y;
+            if (w < 0) return -1.0f;
+            return w;
         }
         float Raycast(SegDecoder::Vector2 Position, SegDecoder::Vector2 Direction, SegDecoder::Track& Track) {
-            float Shortest = 16.0f;
+            float Shortest = 14.0f;
             for (unsigned i = 0; i < Track.Segments.size(); ++i) {
                 SegDecoder::Segment& s = Track.Segments[i];
                 for (SegDecoder::Wall& w : s.Walls) {
-                    float d = Singlecast(Position, Direction, w, 8u * i);
+                    float d = Singlecast(Position, Direction, w, 7u * i);
                     if (d != -1 && d < Shortest) Shortest = d;
                 }
             }
@@ -210,56 +266,75 @@ namespace QED::IANNVS {
         }
         bool Hitcast(SegDecoder::Vector2 Position, SegDecoder::Vector2 Direction, SegDecoder::Track& Track) {
             float d = Raycast(Position, Direction, Track);
-            if (d * d > Direction.x * Direction.x + Direction.y * Direction.y) return false;
+            if (d > 1.0f) return false;
             return true;
         }
-        std::vector<float> Circlecast(SegDecoder::Vector2 Position, float Direction, SegDecoder::Track Track) {
+        std::vector<float> Circlecast(SegDecoder::Vector2 Position, float Direction, SegDecoder::Track& Track) {
             std::vector<float> ret;
             ret.reserve(36u);
             for (float d = Direction, i = 0; i < 36.0f; ++i, d = std::fmod(d + std::numbers::pi / 18.0f, 2.0f * std::numbers::pi)) {
-                ret.push_back(1.0f/Raycast(Position, {std::cos(d), std::sin(d)}, Track));
+                ret.push_back(14.0f/Raycast(Position, {std::cos(d), std::sin(d)}, Track));
             }
             return ret;
         }
-        float SumOutput(std::vector<QED::IANN::Signal*> Signals) {
+        float SumOutput(std::vector<IANN::Signal*>& Signals) {
             float sum = 0.0f;
-            for (QED::IANN::Signal*& s : Signals) {
+            for (IANN::Signal*& s : Signals) {
                 sum += s->Weight;
                 delete s;
             }
-            Signals = {};
+            Signals.clear();
             return sum;
         }
-        void Simulate() {
+        std::tuple<float, std::vector<SegDecoder::Vector2>, float> SimulateSingle(IANN_Tracker& t) {
+            SegDecoder::Vector2 Position = {3.5f, 0.0f};
+            float Direction = std::numbers::pi / 2.0f;
+            SegDecoder::Vector2 Velocity = {0.0f, 0.0f};
+            float TotalTime = 0.0f;
+            float timestep = t.NN->TimestepDuration;
+            std::vector<SegDecoder::Vector2> PositionTracking;
+            while (true) {
+                Track.CheckGeneration(std::max(((int) Position.y) / 8, 0), gen);
+                t.NN->AddInputs(Circlecast(Position, Direction, Track));
+                float time = t.NN->Step() / 10.0f;
+                TotalTime += time;
+                std::vector<std::vector<IANN::Signal*>>& Output = t.NN->SM.Outgoing;
+                std::vector<float> Outsum;
+                for (std::vector<IANN::Signal*>& sv : Output) Outsum.push_back(SumOutput(sv));
+                Direction += Outsum[2] - Outsum[3];
+                Velocity.x += 0.25f * (Outsum[0] - Outsum[1]) * std::cos(Direction);
+                Velocity.y += 0.25f * (Outsum[0] - Outsum[1]) * std::sin(Direction);
+                if (Hitcast(Position, {Velocity.x * time, Velocity.y * time}, Track)) break;
+                Position.x += Velocity.x * time;
+                Position.y += Velocity.y * time;
+                Velocity.x *= std::pow(0.99f, time);
+                Velocity.y *= std::pow(0.99f, time);
+                PositionTracking.push_back(Position);
+                if (Position.x < 0.0f || Position.x > 7.0f) break;
+                if (TotalTime >= 30.0f) break;
+            }
+            t.SetNewScore(Position.y);
+            return std::make_tuple(Position.y, PositionTracking, timestep);
+        }
+        bool Simulate() {
             Track.Reset();
             Track.CheckGeneration(0, gen);
+            std::pair<float, std::vector<SegDecoder::Vector2>> BestTracker = {0.0f, {}};
+            float tm = 0.0f;
             for (IANN_Tracker& t : Trackers) {
-                SegDecoder::Vector2 Position;
-                float Direction;
-                SegDecoder::Vector2 Velocity;
-                while (true) {
-                    Track.CheckGeneration(0, gen);
-                    t.NN->AddInputs(Circlecast(Position, Direction, Track));
-                    float time = t.NN->Step() / 10.0f;
-                    std::vector<std::vector<QED::IANN::Signal*>>& Output = t.NN->SM.Outgoing;
-                    std::vector<float> Outsum;
-                    for (std::vector<QED::IANN::Signal*> sv : Output) Outsum.push_back(SumOutput(sv));
-                    Direction += Outsum[2] - Outsum[3];
-                    Velocity.x += 0.25f * (Outsum[0] - Outsum[1]) * std::cos(Direction);
-                    Velocity.y += 0.25f * (Outsum[0] - Outsum[1]) * std::sin(Direction);
-                    if (Hitcast(Position, {Velocity.x * time, Velocity.y * time}, Track)) break;
-                    Position.x += Velocity.x * time;
-                    Position.y += Velocity.y * time;
-                    Velocity.x *= std::pow(0.99f, time);
-                    Velocity.y *= std::pow(0.99f, time);
+                std::tuple<float, std::vector<SegDecoder::Vector2>, float> temp = SimulateSingle(t);
+                if (std::get<0>(temp) >= BestTracker.first) {
+                    BestTracker = {std::get<0>(temp), std::get<1>(temp)};
+                    tm = std::get<2>(temp);
                 }
-                t.SetNewScore(Position.y);
             }
+            return V::Spectate(Track, BestTracker, tm);
         }
-        void ContinuousSimulation(unsigned top, unsigned ChildCount) {
-            Simulate();
+        bool ContinuousSimulation(unsigned top, unsigned ChildCount) {
+            bool b = Simulate();
             NaturalSelection(top);
             Repopulate(ChildCount);
+            return b;
         }
     }
     void Set_Track(SegDecoder::Track& track) { Track = track; }

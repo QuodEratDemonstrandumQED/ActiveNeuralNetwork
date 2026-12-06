@@ -2,7 +2,7 @@
 #include <filesystem>
 #include <vector>
 
-#include "IANN Visualizer.hpp"
+//#include "IANN Visualizer.hpp"
 #include "IANN Vehicle Simulator.hpp"
 
 int main() {
@@ -18,7 +18,7 @@ int main() {
 
     NN2.Evolve(1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, gen);
 
-    QED::IANNV::NeuralNetworkVisualizer NNV = QED::IANNV::NeuralNetworkVisualizer(&NN);
+    //QED::IANNV::NeuralNetworkVisualizer NNV = QED::IANNV::NeuralNetworkVisualizer(&NN);
 
     std::vector<QED::IANNVS::SegDecoder::Segment> Segments;
     std::filesystem::path path = std::filesystem::current_path() / "Road Segments";
@@ -30,12 +30,15 @@ int main() {
     QED::IANNVS::Set_Track(Track);
     QED::IANNVS::Set_mt19937(gen);
 
-    QED::IANNVS::Populate(25);
+    QED::IANNVS::Populate(100);
 
     //while (!NNV.Visualize(true)) { }
+
+    QED::IANNVS::V::Init(30u);
     for (unsigned i = 0; i < 125; ++i) {
-        QED::IANNVS::ContinuousSimulation(5u, 4u);
-        std::cout << "Generation " << i << " | Last Score " << QED::IANNVS::Trackers[0].LastScore << " | Best Score " << QED::IANNVS::Trackers[0].BestScore << std::endl;
+        bool b = QED::IANNVS::ContinuousSimulation(5u, 19u);
+        std::cout << "Generation " << i + 1 << " | Last Score " << QED::IANNVS::Trackers[0].LastScore << " | Best Score " << QED::IANNVS::Trackers[0].BestScore << std::endl;
+        if (b) break;
     }
 
     return 0;
