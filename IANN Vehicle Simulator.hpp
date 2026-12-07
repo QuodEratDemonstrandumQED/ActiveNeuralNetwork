@@ -292,6 +292,8 @@ namespace QED::IANNVS {
             Signals.clear();
             return sum;
         }
+        unsigned murderstotal = 0u;
+        unsigned murders = 0u;
         std::tuple<float, std::vector<SegDecoder::Vector2>, float> SimulateSingle(IANN_Tracker& t) {
             SegDecoder::Vector2 Position = {3.5f, 0.0f};
             float Direction = std::numbers::pi / 2.0f;
@@ -302,7 +304,13 @@ namespace QED::IANNVS {
             while (true) {
                 Track.CheckGeneration(std::max(((int) Position.y) / 8, 0), gen);
                 t.NN->AddInputs(Circlecast(Position, Direction, Track));
-                float time = t.NN->Step() / 10.0f;
+                float time;
+                try {
+                    time = t.NN->Step() / 10.0f;
+                } catch (std::logic_error& err) {
+                    ++murders;
+                    break;
+                }
                 TotalTime += time;
                 std::vector<std::vector<IANN::Signal*>>& Output = t.NN->SM.Outgoing;
                 std::vector<float> Outsum;
@@ -317,9 +325,9 @@ namespace QED::IANNVS {
                 Velocity.y *= std::pow(0.99f, time);
                 PositionTracking.push_back(Position);
                 if (Position.x < 0.0f || Position.x > 7.0f) break;
-                if (TotalTime >= 30.0f) break;
+                if (TotalTime >= 30.0f) { TotalTime += 10.0f; break; }
             }
-            t.SetNewScore(Position.y);
+            t.SetNewScore(Position.y += TotalTime);
             return std::make_tuple(Position.y, PositionTracking, timestep);
         }
         bool Simulate(bool Spectate) {
@@ -336,6 +344,9 @@ namespace QED::IANNVS {
                     tm = std::get<2>(temp);
                 }
             }
+            murderstotal += murders;
+            std::cout << "Executions this generation: " << murders << " | Total executions: " << murderstotal << std::endl;
+            murders = 0u;
             return Spectate ? V::Spectate(Track, BestTracker, tm) : false;
         }
         bool ContinuousSimulation(unsigned top, unsigned ChildCount, unsigned SpectatingFrequency, unsigned i) {
