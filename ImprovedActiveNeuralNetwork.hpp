@@ -414,7 +414,7 @@ namespace QED::IANN {
         float Step() {
             TimeSinceBeginning += TimestepDuration;
             SM.Update(TimeSinceBeginning);
-            for (Neuron* n : Input) n->UpdateLastChange(TimeSinceBeginning);
+            for (Neuron* n : Input)  n->UpdateLastChange(TimeSinceBeginning);
             for (Neuron* n : Hidden) n->UpdateLastChange(TimeSinceBeginning);
             for (Neuron* n : Output) n->UpdateLastChange(TimeSinceBeginning);
             return TimestepDuration;
@@ -438,14 +438,17 @@ namespace QED::IANN {
                 for (Neuron*& n : Input) {
                     float an = dist(gen);
                     n->AxonComponent.MyelinSheath = (unsigned) std::abs(std::trunc(an + n->AxonComponent.MyelinSheath) + std::copysign(1.0f, an + n->AxonComponent.MyelinSheath) * (dist_01(gen) < std::fmod(std::abs(an + n->AxonComponent.MyelinSheath), 1)));
+                    if (n->AxonComponent.MyelinSheath == 0u) n->AxonComponent.MyelinSheath = 1u;
                 }
                 for (Neuron*& n : Hidden) {
                     float an = dist(gen);
                     n->AxonComponent.MyelinSheath = (unsigned) std::abs(std::trunc(an + n->AxonComponent.MyelinSheath) + std::copysign(1.0f, an + n->AxonComponent.MyelinSheath) * (dist_01(gen) < std::fmod(std::abs(an + n->AxonComponent.MyelinSheath), 1)));
+                    if (n->AxonComponent.MyelinSheath == 0u) n->AxonComponent.MyelinSheath = 1u;
                 }
                 for (Neuron*& n : Output) {
                     float an = dist(gen);
                     n->AxonComponent.MyelinSheath = (unsigned) std::abs(std::trunc(an + n->AxonComponent.MyelinSheath) + std::copysign(1.0f, an + n->AxonComponent.MyelinSheath) * (dist_01(gen) < std::fmod(std::abs(an + n->AxonComponent.MyelinSheath), 1)));
+                    if (n->AxonComponent.MyelinSheath == 0u) n->AxonComponent.MyelinSheath = 1u;
                 }
             }
             if (wgt > 0) {
@@ -468,21 +471,21 @@ namespace QED::IANN {
             }
             if (lrt > 0) {
                 std::uniform_real_distribution<float> dist(-lrt, lrt);
-                for (Neuron*& n : Input)  n->LeakRate += dist(gen);
-                for (Neuron*& n : Hidden) n->LeakRate += dist(gen);
-                for (Neuron*& n : Output) n->LeakRate += dist(gen);
+                for (Neuron*& n : Input)  n->LeakRate = std::abs(n->LeakRate + dist(gen));
+                for (Neuron*& n : Hidden) n->LeakRate = std::abs(n->LeakRate + dist(gen));
+                for (Neuron*& n : Output) n->LeakRate = std::abs(n->LeakRate + dist(gen));
             }
             if (ext > 0) {
                 std::uniform_real_distribution<float> dist(-ext, ext);
-                for (Neuron*& n : Input)  n->ExcitationThreshold += dist(gen);
-                for (Neuron*& n : Hidden) n->ExcitationThreshold += dist(gen);
-                for (Neuron*& n : Output) n->ExcitationThreshold += dist(gen);
+                for (Neuron*& n : Input)  n->ExcitationThreshold = std::abs(n->ExcitationThreshold + dist(gen));
+                for (Neuron*& n : Hidden) n->ExcitationThreshold = std::abs(n->ExcitationThreshold + dist(gen));
+                for (Neuron*& n : Output) n->ExcitationThreshold = std::abs(n->ExcitationThreshold + dist(gen));
             }
             if (sni > 0) {
                 std::uniform_real_distribution<float> dist(-sni, sni);
-                for (Neuron*& n : Input)  n->SignalInterval += dist(gen);
-                for (Neuron*& n : Hidden) n->SignalInterval += dist(gen);
-                for (Neuron*& n : Output) n->SignalInterval += dist(gen);
+                for (Neuron*& n : Input)  n->SignalInterval = std::abs(n->SignalInterval + dist(gen));
+                for (Neuron*& n : Hidden) n->SignalInterval = std::abs(n->SignalInterval + dist(gen));
+                for (Neuron*& n : Output) n->SignalInterval = std::abs(n->SignalInterval + dist(gen));
             }
             if (con > 0) {
                 std::uniform_int_distribution<unsigned> hDist(0, Hidden.size() - 1);

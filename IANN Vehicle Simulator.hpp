@@ -131,9 +131,9 @@ namespace QED::IANNVS {
             }
             void CheckGeneration(unsigned curpos, std::mt19937& gen) {
                 static std::uniform_int_distribution<unsigned> dist(0u, SegmentCollection.size() - 1u);
-                if (Segments.size() < curpos % 50u + 50u) {
+                if (Segments.size() < (curpos + 3) % 5u + 5u) {
                     #pragma omp critical
-                    while (Segments.size() < curpos % 50u + 50u) push_back(SegmentCollection[dist(gen)]);
+                    while (Segments.size() < (curpos + 3) % 5u + 5u) push_back(SegmentCollection[dist(gen)]);
                 }
             }
             void Reset() {

@@ -8,17 +8,6 @@
 int main() {
     std::random_device rd;
     std::mt19937 gen(rd());
-    QED::IANN::NeuralNetwork NN = QED::IANN::NeuralNetwork(36u, 64u, 4u, gen);
-
-    NN.Step();
-
-    NN.Evolve(1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, gen);
-
-    QED::IANN::NeuralNetwork NN2 = QED::IANN::NeuralNetwork(NN);
-
-    NN2.Evolve(1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, gen);
-
-    //QED::IANNV::NeuralNetworkVisualizer NNV = QED::IANNV::NeuralNetworkVisualizer(&NN);
 
     std::vector<QED::IANNVS::SegDecoder::Segment> Segments;
     std::filesystem::path path = std::filesystem::current_path() / "Road Segments";
