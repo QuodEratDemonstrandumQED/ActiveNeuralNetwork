@@ -154,6 +154,12 @@ namespace QED::IANNVS {
             init = true;
             rl::SetExitKey(0);
             rl::InitWindow(sMult * 7u, sMult * 28u, "Ian (IANN) Vehicle Simulator Visualiser");
+            while (!rl::WindowShouldClose()) {
+                if (rl::IsKeyDown(rl::KEY_SPACE)) break;
+                rl::BeginDrawing();
+                    rl::ClearBackground({0, 0, 0, 255});
+                rl::EndDrawing();
+            }
         }
         void DrawSegment(SegDecoder::Segment& s, SegDecoder::Vector2 p, unsigned sp) {
             static unsigned hh = sMult * 14u;
@@ -330,30 +336,41 @@ namespace QED::IANNVS {
             t.SetNewScore(Position.y += TotalTime);
             return std::make_tuple(Position.y, PositionTracking, timestep);
         }
-        bool Simulate(bool Spectate) {
+        struct retdata {
+            bool quit;
+            float best, average, worst;
+        };
+        retdata Simulate(bool Spectate) {
             Track.Reset();
             Track.CheckGeneration(0, gen);
             std::pair<float, std::vector<SegDecoder::Vector2>> BestTracker = {0.0f, {}};
             float tm = 0.0f;
+            float worstscore = 0.0f;
+            float totalscore = 0.0f;
             #pragma omp parallel for
             for (IANN_Tracker& t : Trackers) {
                 std::tuple<float, std::vector<SegDecoder::Vector2>, float> temp = SimulateSingle(t);
                 #pragma omp critical
-                if (std::get<0>(temp) >= BestTracker.first) {
-                    BestTracker = {std::get<0>(temp), std::get<1>(temp)};
-                    tm = std::get<2>(temp);
+                {
+                    if (std::get<0>(temp) < worstscore) worstscore = std::get<0>(temp);
+                    totalscore += std::get<0>(temp);
+                    if (std::get<0>(temp) >= BestTracker.first) {
+                        BestTracker = {std::get<0>(temp), std::get<1>(temp)};
+                        tm = std::get<2>(temp);
+                    }
                 }
             }
             murderstotal += murders;
-            std::cout << "Executions this generation: " << murders << " | Total executions: " << murderstotal << std::endl;
+            //std::cout << "Executions this generation: " << murders << " | Total executions: " << murderstotal << std::endl;
             murders = 0u;
-            return Spectate ? V::Spectate(Track, BestTracker, tm) : false;
+            return {Spectate ? V::Spectate(Track, BestTracker, tm) : false, BestTracker.first, totalscore / Trackers.size(), worstscore};
         }
         bool ContinuousSimulation(unsigned top, unsigned ChildCount, unsigned SpectatingFrequency, unsigned i) {
-            bool b = Simulate((i + 1) % SpectatingFrequency == 0);
+            retdata b = Simulate((i + 1) % SpectatingFrequency == 0);
+            std::cout << b.best << " " << b.average << " " << b.worst << std::endl;
             NaturalSelection(top);
             Repopulate(ChildCount);
-            return b;
+            return b.quit;
         }
     }
     void Set_Track(SegDecoder::Track& track) { Track = track; }

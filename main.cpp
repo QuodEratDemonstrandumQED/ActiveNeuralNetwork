@@ -26,8 +26,7 @@ int main() {
 
     QED::IANNVS::V::Init(30u);
     for (unsigned i = 0; i < 500; ++i) {
-        bool b = QED::IANNVS::ContinuousSimulation(10u, 249u, 5u, i);
-        std::cout << "Generation " << i + 1 << " | Last Score " << QED::IANNVS::Trackers[0].LastScore << " | Best Score " << QED::IANNVS::Trackers[0].BestScore << std::endl;
+        bool b = QED::IANNVS::ContinuousSimulation(10u, 249u, 100u, i);
         if (b) break;
     }
 
